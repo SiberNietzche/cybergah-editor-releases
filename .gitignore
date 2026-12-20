@@ -1,0 +1,21 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+*.log
+.DS_Store
+src-tauri/target-test/
+# FFmpeg binaries bundled into the installer (copied locally, ~420 MB)
+src-tauri/ffmpeg-bin/
+# DirectML (from the ort build cache) and the VC++ runtime DLLs ONNX Runtime needs,
+# shipped app-locally so the app starts on PCs without the VC++ Redistributable
+src-tauri/ort-bin/
+# FFmpeg for Android (scripts/build-ffmpeg-android.sh)
+src-tauri/ffmpeg-android/
+
+*.tsbuildinfo
+
+# Local build settings (the release path remap names this computer's user folder)
+src-tauri/.cargo/config.toml
+# Internal design notes, kept local
+docs/

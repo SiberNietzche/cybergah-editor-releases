@@ -1,0 +1,17 @@
+{
+  "bundle": {
+    "resources": {
+      "ffmpeg-bin/ffmpeg.exe": null,
+      "ffmpeg-bin/ffprobe.exe": null,
+      "ffmpeg-bin/FFMPEG-LICENSE.txt": null,
+      "ffmpeg-bin/FFMPEG-README.txt": null,
+      "ort-bin/DirectML.dll": null,
+      "ort-bin/msvcp140.dll": null,
+      "ort-bin/msvcp140_1.dll": null,
+      "ort-bin/vcruntime140.dll": null,
+      "ort-bin/vcruntime140_1.dll": null,
+      "stickers/cybergah/*": null,
+      "stickers/amedspor/*": null
+    }
+  }
+}

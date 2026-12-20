@@ -1,0 +1,91 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CYBERGAH EDİTÖR",
+  "mainBinaryName": "cybergah-editor",
+  "version": "1.0.0",
+  "identifier": "studio.kurgu.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "CYBERGAH EDİTÖR",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 680,
+        "center": true,
+        "dragDropEnabled": true,
+        "theme": "Dark"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost http://127.0.0.1:* blob: data:; media-src 'self' asset: http://asset.localhost http://127.0.0.1:* blob: data:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost http://127.0.0.1:* blob: data:; font-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["**"]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk2ODdERUY2MTk5NUNERjcKUldUM3paVVo5dDZIbHVRQXpuMWJMYmg0dTFYdDA3UTNHYXVRbkx3N1lSWEZEZmpTa2tMRXRSY2IK",
+      "endpoints": ["https://github.com/SiberNietzche/cybergah-editor-releases/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": true,
+    "targets": ["nsis"],
+    "publisher": "CYBERGAH",
+    "category": "Video",
+    "fileAssociations": [
+      {
+        "ext": ["kurgu"],
+        "name": "CYBERGAH EDİTÖR Projesi",
+        "description": "CYBERGAH EDİTÖR proje dosyası",
+        "role": "Editor",
+        "mimeType": "application/x-kurgu"
+      }
+    ],
+    "shortDescription": "CYBERGAH EDİTÖR - video düzenleyici",
+    "longDescription": "CYBERGAH EDİTÖR is a fast, private desktop video editor built with Rust and Tauri. Available in Turkish, Kurdish (Kurmanji) and English.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "ffmpeg-bin/ffmpeg.exe": "ffmpeg/ffmpeg.exe",
+      "ffmpeg-bin/ffprobe.exe": "ffmpeg/ffprobe.exe",
+      "ffmpeg-bin/FFMPEG-LICENSE.txt": "ffmpeg/LICENSE.txt",
+      "ffmpeg-bin/FFMPEG-README.txt": "ffmpeg/README.txt",
+      "ort-bin/DirectML.dll": "DirectML.dll",
+      "ort-bin/msvcp140.dll": "msvcp140.dll",
+      "ort-bin/msvcp140_1.dll": "msvcp140_1.dll",
+      "ort-bin/vcruntime140.dll": "vcruntime140.dll",
+      "ort-bin/vcruntime140_1.dll": "vcruntime140_1.dll",
+      "stickers/cybergah/*": "stickers/cybergah/",
+      "stickers/amedspor/*": "stickers/amedspor/"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": ["Turkish", "English"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}
