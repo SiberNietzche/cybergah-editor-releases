@@ -4,7 +4,7 @@
 
 <p align="center">
 Ücretsiz, açık kaynaklı, gizlilik odaklı video düzenleyici<br>
-Türkçe · Kurdî (Kurmancî) · English — Windows 10/11
+Türkçe · Kurdî (Kurmancî) · English — Windows 10/11 · macOS 11+ · Linux
 </p>
 
 > 🇹🇷 Türkçe · [Kurdî (Kurmancî)](#kurdî-kurmancî) · [English](#english)
@@ -31,13 +31,18 @@ En son sürüm: **[Releases](../../releases/latest)** sayfası.
 | Platform | Dosya | Not |
 |---|---|---|
 | Windows 10/11 (64 bit) | `CYBERGAH-EDITOR_<sürüm>_x64-setup.exe` | FFmpeg kurulumla birlikte gelir. Yapay zekâ modelleri yalnızca istediğinizde iner |
+| macOS 11+ (Apple Silicon ve Intel) | `CYBERGAH-EDITOR_<sürüm>_universal.dmg` | Tek dosya iki işlemci türünde de çalışır |
+| Linux (64 bit; Ubuntu 22.04+, Debian 12+, Mint 21+) | `CYBERGAH-EDITOR_<sürüm>_amd64.deb` | `sudo apt install ./CYBERGAH-EDITOR_<sürüm>_amd64.deb` |
+| Linux (her dağıtım) | `CYBERGAH-EDITOR_<sürüm>_amd64.AppImage` | `chmod +x` ile çalıştırılabilir yapıp açın |
 
 Her sürümde **`SHA256SUMS.txt`** bulunur. İndirdiğiniz dosyayı doğrulamak için şu komutu çalıştırın:
-`certutil -hashfile CYBERGAH-EDITOR_<sürüm>_x64-setup.exe SHA256`. Çıkan değer listedekiyle aynı olmalıdır.
+`certutil -hashfile CYBERGAH-EDITOR_<sürüm>_x64-setup.exe SHA256` (macOS: `shasum -a 256 <dosya>`, Linux: `sha256sum <dosya>`). Çıkan değer listedekiyle aynı olmalıdır.
 
 ### İmzasız dosya uyarısı
 
 Program şu an ücretli bir kod imzalama sertifikasıyla imzalanmadığı için Windows ilk açılışta uyarabilir. Uyarı **"Windows bilgisayarınızı korudu"** diye çıkarsa önce **Ek bilgi**'ye, sonra **Yine de çalıştır**'a tıklayın.
+
+**macOS:** `.dmg` dosyasını açıp uygulamayı **Uygulamalar** klasörüne sürükleyin. Apple'ın ücretli geliştirici imzası olmadığı için ilk açılışta macOS uygulamayı engeller. **Sistem Ayarları → Gizlilik ve Güvenlik** bölümünde en alttaki **Yine de Aç** düğmesine tıklayın. Bunu yalnızca bir kez yapmanız gerekir. Yine açılmazsa Terminal'de şu komutu çalıştırın: `xattr -dr com.apple.quarantine "/Applications/CYBERGAH EDİTÖR.app"`.
 
 ## Güncellemeler
 
@@ -67,7 +72,7 @@ Ayrıntılar: [GIZLILIK.md](GIZLILIK.md).
 | `public/` | Yazı tipleri (lisanslarıyla), kılavuz görselleri, logolar |
 | `scripts/`, `tools/` | Test, kılavuz görseli ve sürüm yayımlama betikleri |
 
-**Gereksinimler:** Node.js 22, Rust (MSVC), Windows'ta WebView2 (hazır gelir).
+**Gereksinimler:** Node.js 22, Rust (Windows'ta MSVC), Windows'ta WebView2 (hazır gelir). Linux'ta `libwebkit2gtk-4.1-dev`, `librsvg2-dev`, `patchelf`; macOS'ta Xcode komut satırı araçları.
 
 ```
 npm ci
@@ -77,7 +82,7 @@ npm run app:build    # kurulum dosyası -> src-tauri/target/release/bundle/nsis
 
 Kurulum paketine konan ikili dosyalar depoda **yoktur**:
 
-- `src-tauri/ffmpeg-bin/`: `ffmpeg.exe`, `ffprobe.exe` ve FFmpeg lisans dosyaları. Örneğin [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) derlemesi kullanılabilir.
+- `src-tauri/ffmpeg-bin/`: `ffmpeg.exe`, `ffprobe.exe` ve FFmpeg lisans dosyaları. Örneğin [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) derlemesi kullanılabilir. Linux ve macOS için `ffmpeg` / `ffprobe` (whisper filtresiyle): `bash scripts/build-ffmpeg-desktop.sh src-tauri/ffmpeg-bin`.
 - `src-tauri/ort-bin/`: `DirectML.dll` ve Visual C++ çalışma zamanı DLL'leri.
 
 Geliştirme sırasında FFmpeg'i PATH'te ya da `KURGU_FFMPEG_DIR` ortam değişkeninde gösterilen klasörde arar.
@@ -111,7 +116,7 @@ Program ile ilgili iletişim için X'te **[@seyfi_polat21](https://x.com/seyfi_p
 - Derxistin: MP4, WebM, MOV (ProRes), GIF, MP3, WAV, heta 4K, bi kerta grafîkê.
 - Di nav bernameyê de rêbera 30 beşî.
 
-**Daxistin:** ji rûpela **[Releases](../../releases/latest)** pela `CYBERGAH-EDITOR_<guherto>_x64-setup.exe` daxin. Heke Windows hişyarî bide, pêşî **Zêdetir agahî** û paşê **Dîsa jî bixebitîne** bitikînin.
+**Daxistin:** ji rûpela **[Releases](../../releases/latest)** pela `CYBERGAH-EDITOR_<guherto>_x64-setup.exe` (Windows), `_universal.dmg` (macOS) an `_amd64.deb` / `_amd64.AppImage` (Linux) daxin. Heke Windows hişyarî bide, pêşî **Zêdetir agahî** û paşê **Dîsa jî bixebitîne** bitikînin. Li macOS: **Mîhengên Pergalê → Nepenîtî û Ewlehî → Dîsa jî Veke**.
 
 **Nûkirin:** bername nûkirinên îmzekirî bixwe nîşan dide. Bêyî erêkirina we tiştek nayê daxistin.
 
@@ -129,12 +134,13 @@ Program ile ilgili iletişim için X'te **[@seyfi_polat21](https://x.com/seyfi_p
 - Export to MP4 (with GPU acceleration), WebM, ProRes MOV, GIF, MP3 and WAV, from 480p to 4K, with a cover image that social networks show.
 - A 30-chapter illustrated guide inside the app. The interface is in Turkish, Kurmanji and English.
 
-- **Download:** see [Releases](../../releases/latest) for the Windows installer `CYBERGAH-EDITOR_<version>_x64-setup.exe`. Check it against `SHA256SUMS.txt`.
-- **Unsigned build:** if Windows SmartScreen warns, click *More info*, then *Run anyway*.
+- **Download:** see [Releases](../../releases/latest): Windows `CYBERGAH-EDITOR_<version>_x64-setup.exe`, macOS 11+ (Apple silicon and Intel) `_universal.dmg`, Linux `_amd64.deb` (Ubuntu 22.04+, Debian 12+) or `_amd64.AppImage`. Check them against `SHA256SUMS.txt`.
+- **Unsigned build:** if Windows SmartScreen warns, click *More info*, then *Run anyway*. On macOS, open *System Settings → Privacy & Security* and click *Open Anyway* (or run `xattr -dr com.apple.quarantine "/Applications/CYBERGAH EDİTÖR.app"`).
 - **Updates:** the app checks this repository's latest release at start-up. Updates are signed and are only installed when you agree.
 - **Privacy:** the app connects only to download the AI models you ask for, to check for updates, and to open links you click. See [GIZLILIK.md](GIZLILIK.md).
 - **Build from source:**
   - Run `npm ci && npm run app:build`.
-  - Put FFmpeg in `src-tauri/ffmpeg-bin/` and the DirectML and VC++ DLLs in `src-tauri/ort-bin/`.
+  - Put FFmpeg in `src-tauri/ffmpeg-bin/` and, on Windows, the DirectML and VC++ DLLs in `src-tauri/ort-bin/`. Linux / macOS: `bash scripts/build-ffmpeg-desktop.sh src-tauri/ffmpeg-bin` builds FFmpeg with the whisper filter.
+  - macOS universal: `npx tauri build --target universal-apple-darwin`. The `build-desktop` GitHub workflow builds the macOS and Linux packages.
   - Generate your own updater key with `npx tauri signer generate`.
 - **License:** the source code is MIT. FFmpeg (GPLv3 build), fonts (OFL), AI models and the AMEDSPOR stickers keep their own licenses or rights. The offline NLLB-200 model is non-commercial. Contact: X [@seyfi_polat21](https://x.com/seyfi_polat21).

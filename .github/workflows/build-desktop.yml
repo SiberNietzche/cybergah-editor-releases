@@ -133,7 +133,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - run: mkdir -p dist
+      - run: mkdir -p dist src-tauri/ffmpeg-bin && cp -a ffmpeg-arm64/. src-tauri/ffmpeg-bin/
       - name: Rust tests with the real FFmpeg
         working-directory: src-tauri
         run: KURGU_FFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg-arm64" cargo test --release --lib -- --include-ignored --test-threads=3
