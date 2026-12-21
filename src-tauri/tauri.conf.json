@@ -25,29 +25,38 @@
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost http://127.0.0.1:* blob: data:; media-src 'self' asset: http://asset.localhost http://127.0.0.1:* blob: data:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost http://127.0.0.1:* blob: data:; font-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'",
-      "dangerousDisableAssetCspModification": ["style-src"],
+      "dangerousDisableAssetCspModification": [
+        "style-src"
+      ],
       "assetProtocol": {
         "enable": true,
-        "scope": ["**"]
+        "scope": [
+          "**"
+        ]
       }
     }
   },
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk2ODdERUY2MTk5NUNERjcKUldUM3paVVo5dDZIbHVRQXpuMWJMYmg0dTFYdDA3UTNHYXVRbkx3N1lSWEZEZmpTa2tMRXRSY2IK",
-      "endpoints": ["https://github.com/SiberNietzche/cybergah-editor-releases/releases/latest/download/latest.json"],
-      "windows": { "installMode": "passive" }
+      "endpoints": [
+        "https://github.com/SiberNietzche/cybergah-editor-releases/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
-    "targets": ["nsis"],
     "publisher": "CYBERGAH",
     "category": "Video",
     "fileAssociations": [
       {
-        "ext": ["kurgu"],
+        "ext": [
+          "kurgu"
+        ],
         "name": "CYBERGAH EDİTÖR Projesi",
         "description": "CYBERGAH EDİTÖR proje dosyası",
         "role": "Editor",
@@ -64,28 +73,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "ffmpeg-bin/ffmpeg.exe": "ffmpeg/ffmpeg.exe",
-      "ffmpeg-bin/ffprobe.exe": "ffmpeg/ffprobe.exe",
-      "ffmpeg-bin/FFMPEG-LICENSE.txt": "ffmpeg/LICENSE.txt",
-      "ffmpeg-bin/FFMPEG-README.txt": "ffmpeg/README.txt",
-      "ort-bin/DirectML.dll": "DirectML.dll",
-      "ort-bin/msvcp140.dll": "msvcp140.dll",
-      "ort-bin/msvcp140_1.dll": "msvcp140_1.dll",
-      "ort-bin/vcruntime140.dll": "vcruntime140.dll",
-      "ort-bin/vcruntime140_1.dll": "vcruntime140_1.dll",
       "stickers/cybergah/*": "stickers/cybergah/",
       "stickers/amedspor/*": "stickers/amedspor/"
-    },
-    "windows": {
-      "webviewInstallMode": {
-        "type": "embedBootstrapper"
-      },
-      "nsis": {
-        "installMode": "perMachine",
-        "languages": ["Turkish", "English"],
-        "displayLanguageSelector": true,
-        "installerIcon": "icons/icon.ico"
-      }
     }
   }
 }

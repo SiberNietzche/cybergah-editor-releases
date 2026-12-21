@@ -1,0 +1,18 @@
+{
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "resources": {
+      "ffmpeg-bin/ffmpeg": "ffmpeg/ffmpeg",
+      "ffmpeg-bin/ffprobe": "ffmpeg/ffprobe",
+      "ffmpeg-bin/FFMPEG-LICENSE.txt": "ffmpeg/LICENSE.txt",
+      "ffmpeg-bin/FFMPEG-README.txt": "ffmpeg/README.txt"
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    }
+  }
+}

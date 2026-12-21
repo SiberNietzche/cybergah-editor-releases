@@ -4,7 +4,7 @@
 /// can translate known codes and fall back to the raw message otherwise.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("FFmpeg was not found. Install FFmpeg or place ffmpeg.exe next to the application.")]
+    #[error("FFmpeg was not found. Install FFmpeg or place ffmpeg (ffmpeg.exe on Windows) next to the application.")]
     FfmpegMissing,
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),

@@ -1,0 +1,32 @@
+{
+  "bundle": {
+    "targets": [
+      "nsis"
+    ],
+    "resources": {
+      "ffmpeg-bin/ffmpeg.exe": "ffmpeg/ffmpeg.exe",
+      "ffmpeg-bin/ffprobe.exe": "ffmpeg/ffprobe.exe",
+      "ffmpeg-bin/FFMPEG-LICENSE.txt": "ffmpeg/LICENSE.txt",
+      "ffmpeg-bin/FFMPEG-README.txt": "ffmpeg/README.txt",
+      "ort-bin/DirectML.dll": "DirectML.dll",
+      "ort-bin/msvcp140.dll": "msvcp140.dll",
+      "ort-bin/msvcp140_1.dll": "msvcp140_1.dll",
+      "ort-bin/vcruntime140.dll": "vcruntime140.dll",
+      "ort-bin/vcruntime140_1.dll": "vcruntime140_1.dll"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": [
+          "Turkish",
+          "English"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

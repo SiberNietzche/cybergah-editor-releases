@@ -2072,8 +2072,7 @@ pub fn build_args(
     match settings.format {
         Format::Mp4 | Format::Mkv => {
             let enc = if settings.encoder == "auto" {
-                ["h264_nvenc", "h264_qsv", "h264_amf"]
-                    .into_iter()
+                HW_H264.into_iter()
                     .find(|e| hw_encoders.iter().any(|h| h == e))
                     .unwrap_or("libx264")
             } else {
@@ -2086,6 +2085,8 @@ pub fn build_args(
                     let q = crf(20, 24, 29).to_string();
                     v.extend(s(&["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", &q, "-qp_p", &q, "-qp_b", &q]))
                 }
+                // Apple's encoder has no CRF: quality is a 1-100 scale, `-q:v`.
+                "h264_videotoolbox" => v.extend(s(&["-c:v", "h264_videotoolbox", "-q:v", &crf(70, 60, 50).to_string(), "-allow_sw", "1", "-pix_fmt", "yuv420p"])),
                 _ => v.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf(18, 22, 27).to_string()])),
             }
             v.extend(s(&["-r", &n(fps)]));
@@ -2691,12 +2692,15 @@ fn same_file(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
+/// GPU H.264 encoders "auto" may pick, best first (VideoToolbox exists only on macOS).
+const HW_H264: [&str; 4] = ["h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"];
+
 /// True when this export would use a GPU encoder (explicitly or via "auto").
 fn uses_hardware_encoder(settings: &ExportSettings, hw: &[String]) -> bool {
     matches!(settings.format, Format::Mp4 | Format::Mkv)
         && match settings.encoder.as_str() {
             "libx264" => false,
-            "auto" => ["h264_nvenc", "h264_qsv", "h264_amf"].iter().any(|e| hw.iter().any(|h| h == e)),
+            "auto" => HW_H264.iter().any(|e| hw.iter().any(|h| h == e)),
             _ => true,
         }
 }

@@ -485,6 +485,9 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init());
     builder
         .setup(|app| {
+            if let Ok(r) = app.path().resource_dir() {
+                let _ = ffmpeg::RESOURCE_DIR.set(r);
+            }
             if let Ok(d) = app.path().app_data_dir() {
                 models::set_home(d.join("models"));
             }

@@ -1,0 +1,129 @@
+# Builds the macOS (universal: Apple silicon + Intel) and Linux packages.
+# It only uploads them as workflow artifacts: publishing a release stays a manual
+# step (tools/release.py), done after the packages were tested and signed for the
+# updater with the real key, which never leaves the release machine.
+name: build-desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["build/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  ffmpeg-macos:
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-out
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('scripts/build-ffmpeg-desktop.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          brew install nasm cmake pkg-config automake libtool
+          bash scripts/build-ffmpeg-desktop.sh "$PWD/ffmpeg-out"
+      - run: |
+          file ffmpeg-out/ffmpeg
+          otool -L ffmpeg-out/ffmpeg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-macos-${{ matrix.arch }}
+          path: ffmpeg-out
+
+  app-macos:
+    needs: ffmpeg-macos
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ffmpeg-macos-*
+      - name: Universal FFmpeg
+        run: |
+          mkdir -p src-tauri/ffmpeg-bin
+          for t in ffmpeg ffprobe; do
+            lipo -create ffmpeg-macos-arm64/$t ffmpeg-macos-x86_64/$t -output src-tauri/ffmpeg-bin/$t
+            chmod +x src-tauri/ffmpeg-bin/$t
+            codesign --force -s - src-tauri/ffmpeg-bin/$t
+            lipo -info src-tauri/ffmpeg-bin/$t
+          done
+          cp ffmpeg-macos-arm64/FFMPEG-LICENSE.txt src-tauri/ffmpeg-bin/
+          sed 's/Darwin arm64/macOS universal (arm64 + x86_64)/' ffmpeg-macos-arm64/FFMPEG-README.txt > src-tauri/ffmpeg-bin/FFMPEG-README.txt
+          src-tauri/ffmpeg-bin/ffmpeg -hide_banner -filters > /tmp/f.txt; grep whisper /tmp/f.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build
+        run: |
+          # A throwaway updater key: the real signatures are made later, on the release machine.
+          npx tauri signer generate --ci -p "" -w /tmp/ci.key
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat /tmp/ci.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          export RUSTFLAGS="--remap-path-prefix=$HOME=~"
+          npx tauri build --target universal-apple-darwin
+      - name: Smoke test
+        run: |
+          APP=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          lipo -info "$APP/Contents/MacOS/"*
+          ls -la "$APP/Contents/Resources/ffmpeg"
+          "$APP/Contents/Resources/ffmpeg/ffmpeg" -hide_banner -version | head -1
+          arch -x86_64 "$APP/Contents/Resources/ffmpeg/ffmpeg" -hide_banner -version | head -1
+          codesign -dv "$APP" 2>&1 | head -5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: |
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            build-essential cmake nasm pkg-config zlib1g-dev xdg-utils file
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-out
+          key: ffmpeg-linux-x86_64-${{ hashFiles('scripts/build-ffmpeg-desktop.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash scripts/build-ffmpeg-desktop.sh "$PWD/ffmpeg-out"
+      - run: mkdir -p src-tauri/ffmpeg-bin && cp -a ffmpeg-out/. src-tauri/ffmpeg-bin/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build
+        run: |
+          npx tauri signer generate --ci -p "" -w /tmp/ci.key
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat /tmp/ci.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          export RUSTFLAGS="--remap-path-prefix=$HOME=~"
+          npx tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage

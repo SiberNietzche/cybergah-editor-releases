@@ -1,0 +1,27 @@
+{
+  "bundle": {
+    "targets": [
+      "deb",
+      "appimage"
+    ],
+    "resources": {
+      "ffmpeg-bin/ffmpeg": "ffmpeg/ffmpeg",
+      "ffmpeg-bin/ffprobe": "ffmpeg/ffprobe",
+      "ffmpeg-bin/FFMPEG-LICENSE.txt": "ffmpeg/LICENSE.txt",
+      "ffmpeg-bin/FFMPEG-README.txt": "ffmpeg/README.txt"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav"
+        ],
+        "section": "video"
+      },
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    }
+  }
+}

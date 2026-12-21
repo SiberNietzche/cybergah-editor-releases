@@ -10,7 +10,9 @@
 //! (periodic Hann, centre + reflect padding), which is what the model was trained on.
 
 use crate::error::{AppError, AppResult};
-use ort::execution_providers::{CPUExecutionProvider, DirectMLExecutionProvider};
+use ort::execution_providers::CPUExecutionProvider;
+#[cfg(windows)]
+use ort::execution_providers::DirectMLExecutionProvider;
 use ort::session::Session;
 use ort::value::Tensor;
 use realfft::num_complex::Complex;
@@ -55,6 +57,9 @@ impl Separator {
                 .and_then(|b| b.commit_from_file(model))
                 .map_err(ort_err)
         };
+        #[cfg(not(windows))]
+        let _ = allow_gpu;
+        #[cfg(windows)]
         if allow_gpu {
             let gpu = Session::builder()
                 // DirectML needs these two off.
