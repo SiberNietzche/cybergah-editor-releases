@@ -136,7 +136,12 @@ jobs:
       - run: mkdir -p dist src-tauri/ffmpeg-bin && cp -a ffmpeg-arm64/. src-tauri/ffmpeg-bin/
       - name: Rust tests with the real FFmpeg
         working-directory: src-tauri
-        run: KURGU_FFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg-arm64" cargo test --release --lib -- --include-ignored --test-threads=3
+        run: KURGU_FFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg-arm64" cargo test --release --lib -- --include-ignored --test-threads=3 --skip e2e_split_render_formats
+      # The heaviest render (35 s of 4K-photo effects in every format) alone: next to
+      # other renders it can run the 7 GB runner out of memory.
+      - name: Split render test, alone
+        working-directory: src-tauri
+        run: KURGU_FFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg-arm64" cargo test --release --lib e2e_split_render_formats -- --include-ignored --nocapture
 
   linux:
     runs-on: ubuntu-22.04
