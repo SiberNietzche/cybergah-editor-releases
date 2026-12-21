@@ -1,0 +1,184 @@
+# Builds the macOS (universal: Apple silicon + Intel) and Linux packages.
+# It only uploads them as workflow artifacts: publishing a release stays a manual
+# step (tools/release.py), done after the packages were tested and signed for the
+# updater with the real key, which never leaves the release machine.
+name: build-desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["build/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  ffmpeg-macos:
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-out
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('scripts/build-ffmpeg-desktop.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          brew install nasm cmake pkg-config automake libtool
+          bash scripts/build-ffmpeg-desktop.sh "$PWD/ffmpeg-out"
+      - run: |
+          file ffmpeg-out/ffmpeg
+          otool -L ffmpeg-out/ffmpeg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-macos-${{ matrix.arch }}
+          path: ffmpeg-out
+
+  app-macos:
+    needs: ffmpeg-macos
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ffmpeg-macos-*
+      - name: Universal FFmpeg
+        run: |
+          mkdir -p src-tauri/ffmpeg-bin
+          for t in ffmpeg ffprobe; do
+            lipo -create ffmpeg-macos-arm64/$t ffmpeg-macos-x86_64/$t -output src-tauri/ffmpeg-bin/$t
+            chmod +x src-tauri/ffmpeg-bin/$t
+            codesign --force -s - src-tauri/ffmpeg-bin/$t
+            lipo -info src-tauri/ffmpeg-bin/$t
+          done
+          cp ffmpeg-macos-arm64/FFMPEG-LICENSE.txt src-tauri/ffmpeg-bin/
+          sed 's/Darwin arm64/macOS universal (arm64 + x86_64)/' ffmpeg-macos-arm64/FFMPEG-README.txt > src-tauri/ffmpeg-bin/FFMPEG-README.txt
+          src-tauri/ffmpeg-bin/ffmpeg -hide_banner -filters > /tmp/f.txt; grep whisper /tmp/f.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build
+        run: |
+          # A throwaway updater key: the real signatures are made later, on the release machine.
+          npx tauri signer generate --ci -p "" -w /tmp/ci.key
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat /tmp/ci.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          export RUSTFLAGS="--remap-path-prefix=$HOME=~"
+          npx tauri build --target universal-apple-darwin
+      - name: Smoke test
+        run: |
+          APP=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          lipo -info "$APP/Contents/MacOS/"*
+          ls -la "$APP/Contents/Resources/ffmpeg"
+          "$APP/Contents/Resources/ffmpeg/ffmpeg" -hide_banner -version | head -1
+          arch -x86_64 "$APP/Contents/Resources/ffmpeg/ffmpeg" -hide_banner -version | head -1
+          codesign -dv "$APP" 2>&1 | head -5
+      - name: Launch test (the app opens a project; screenshot)
+        run: |
+          APP=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          mkdir -p /tmp/smoke
+          "$APP/Contents/Resources/ffmpeg/ffmpeg" -y -loglevel error -f lavfi -i testsrc2=s=1280x720:r=30:d=8 -f lavfi -i sine=f=440:d=8 \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest /tmp/smoke/clip.mp4
+          sed "s|__CLIP__|/tmp/smoke/clip.mp4|" .github/smoke/test.kurgu > /tmp/smoke/test.kurgu
+          "$APP/Contents/MacOS/cybergah-editor" /tmp/smoke/test.kurgu > /tmp/smoke/app.log 2>&1 &
+          PID=$!
+          sleep 25
+          screencapture -x /tmp/smoke/screen.png || true
+          kill -0 $PID && echo "app is running" || { echo "app exited"; cat /tmp/smoke/app.log; exit 1; }
+          kill $PID || true
+          ls "$HOME/Library/Application Support/studio.kurgu.app" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-smoke
+          path: /tmp/smoke/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: |
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+
+  test-macos:
+    needs: ffmpeg-macos
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-macos-arm64
+          path: ffmpeg-arm64
+      - run: chmod +x ffmpeg-arm64/ffmpeg ffmpeg-arm64/ffprobe
+      - name: Whisper on macOS (Metal)
+        run: |
+          say -o /tmp/speech.aiff "Hello. This is a short test of automatic subtitles on the Mac."
+          curl -fsSL -o /tmp/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+          ffmpeg-arm64/ffmpeg -hide_banner -loglevel error -i /tmp/speech.aiff \
+            -af "aresample=16000,whisper=model=/tmp/ggml-base.bin:language=en:format=srt:destination=/tmp/out.srt:queue=20:use_gpu=true" -f null -
+          cat /tmp/out.srt
+          grep -qi "subtitles" /tmp/out.srt
+      - name: VideoToolbox encoder
+        run: ffmpeg-arm64/ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=s=640x360:d=1 -c:v h264_videotoolbox -q:v 60 -f null - && echo ok
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: mkdir -p dist src-tauri/ffmpeg-bin && cp -a ffmpeg-arm64/. src-tauri/ffmpeg-bin/
+      - name: Rust tests with the real FFmpeg
+        working-directory: src-tauri
+        run: KURGU_FFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg-arm64" cargo test --release --lib -- --include-ignored --test-threads=3 --skip e2e_split_render_formats
+      # The heaviest render (35 s of 4K-photo effects in every format) alone: next to
+      # other renders it can run the 7 GB runner out of memory.
+      - name: Split render test, alone
+        working-directory: src-tauri
+        run: KURGU_FFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg-arm64" cargo test --release --lib e2e_split_render_formats -- --include-ignored --nocapture
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            build-essential cmake nasm pkg-config zlib1g-dev xdg-utils file \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav libblas3
+          # ^ the AppImage bundles the GStreamer plugins found here: without -bad and -libav
+          #   it could not play H.264 in the preview on systems that lack them.
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-out
+          key: ffmpeg-linux-x86_64-${{ hashFiles('scripts/build-ffmpeg-desktop.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash scripts/build-ffmpeg-desktop.sh "$PWD/ffmpeg-out"
+      - run: mkdir -p src-tauri/ffmpeg-bin && cp -a ffmpeg-out/. src-tauri/ffmpeg-bin/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build
+        run: |
+          npx tauri signer generate --ci -p "" -w /tmp/ci.key
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat /tmp/ci.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          export RUSTFLAGS="--remap-path-prefix=$HOME=~"
+          npx tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage

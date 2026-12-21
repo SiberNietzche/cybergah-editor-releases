@@ -466,12 +466,19 @@ fn export_cancel(state: State<'_, Arc<export::ExportState>>) {
     export::cancel(&state);
 }
 
-/// The `.kurgu` file the app was started with (double-click in Explorer), if any.
+/// A `.kurgu` file macOS asked the app to open (Finder double-click). macOS does not
+/// pass it on the command line but as an "open documents" event at launch.
+static OPENED_FILE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The `.kurgu` file the app was started with (double-click in Explorer / Finder /
+/// a Linux file manager), if any.
 #[tauri::command]
 fn startup_file() -> Option<String> {
+    let is_project = |a: &String| a.to_lowercase().ends_with(".kurgu") && std::path::Path::new(a).is_file();
     std::env::args()
         .skip(1)
-        .find(|a| a.to_lowercase().ends_with(".kurgu") && std::path::Path::new(a).is_file())
+        .find(is_project)
+        .or_else(|| OPENED_FILE.lock().ok()?.take().filter(is_project))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -485,6 +492,10 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init());
     builder
         .setup(|app| {
+            if let Ok(r) = app.path().resource_dir() {
+                // Windows returns it as `\\?\C:\…`, which FFmpeg-facing paths avoid.
+                let _ = ffmpeg::RESOURCE_DIR.set(PathBuf::from(dunce(r)));
+            }
             if let Ok(d) = app.path().app_data_dir() {
                 models::set_home(d.join("models"));
             }
@@ -537,6 +548,16 @@ pub fn run() {
             model_download,
             model_download_cancel,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running CYBERGAH EDITOR");
+        .build(tauri::generate_context!())
+        .expect("error while running CYBERGAH EDITOR")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                if let Some(p) = urls.iter().filter_map(|u| u.to_file_path().ok()).find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("kurgu"))) {
+                    if let Ok(mut f) = OPENED_FILE.lock() {
+                        *f = Some(p.display().to_string());
+                    }
+                }
+            }
+        });
 }

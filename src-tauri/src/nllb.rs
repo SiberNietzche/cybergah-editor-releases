@@ -314,7 +314,11 @@ mod tests {
     #[test]
     #[ignore]
     fn nllb_e2e() {
-        let dir = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("studio.kurgu.app").join("models").join(DIR);
+        let Some(dir) = std::env::var("NLLB_DIR").ok().map(std::path::PathBuf::from).or_else(|| {
+            std::env::var("APPDATA").ok().map(|a| std::path::PathBuf::from(a).join("studio.kurgu.app").join("models").join(DIR))
+        }) else {
+            return;
+        };
         let t0 = std::time::Instant::now();
         let mut t = Translator::load(&dir).unwrap();
         println!("load {:?}", t0.elapsed());

@@ -2072,8 +2072,7 @@ pub fn build_args(
     match settings.format {
         Format::Mp4 | Format::Mkv => {
             let enc = if settings.encoder == "auto" {
-                ["h264_nvenc", "h264_qsv", "h264_amf"]
-                    .into_iter()
+                HW_H264.into_iter()
                     .find(|e| hw_encoders.iter().any(|h| h == e))
                     .unwrap_or("libx264")
             } else {
@@ -2086,6 +2085,8 @@ pub fn build_args(
                     let q = crf(20, 24, 29).to_string();
                     v.extend(s(&["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", &q, "-qp_p", &q, "-qp_b", &q]))
                 }
+                // Apple's encoder has no CRF: quality is a 1-100 scale, `-q:v`.
+                "h264_videotoolbox" => v.extend(s(&["-c:v", "h264_videotoolbox", "-q:v", &crf(70, 60, 50).to_string(), "-allow_sw", "1", "-pix_fmt", "yuv420p"])),
                 _ => v.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf(18, 22, 27).to_string()])),
             }
             v.extend(s(&["-r", &n(fps)]));
@@ -2691,12 +2692,15 @@ fn same_file(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
+/// GPU H.264 encoders "auto" may pick, best first (VideoToolbox exists only on macOS).
+const HW_H264: [&str; 4] = ["h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"];
+
 /// True when this export would use a GPU encoder (explicitly or via "auto").
 fn uses_hardware_encoder(settings: &ExportSettings, hw: &[String]) -> bool {
     matches!(settings.format, Format::Mp4 | Format::Mkv)
         && match settings.encoder.as_str() {
             "libx264" => false,
-            "auto" => ["h264_nvenc", "h264_qsv", "h264_amf"].iter().any(|e| hw.iter().any(|h| h == e)),
+            "auto" => HW_H264.iter().any(|e| hw.iter().any(|h| h == e)),
             _ => true,
         }
 }
@@ -2962,10 +2966,19 @@ mod tests {
 
     #[test]
     fn output_over_a_source_is_detected() {
-        // "ı" has no ASCII upper case: only plain letters differ in case here.
-        assert!(same_file(r"C:/Users/X/Desktop/Adsız proje.mp4", r"c:\users\x\desktop\AdsıZ PROJE.MP4"));
-        assert!(same_file(r"C:\a\b.mp4", "C:/a/b.mp4"));
-        assert!(!same_file(r"C:\a\b.mp4", r"C:\a\c.mp4"));
+        // Windows paths ignore case and accept both slashes; "ı" has no ASCII upper case.
+        #[cfg(windows)]
+        {
+            assert!(same_file(r"C:/Users/X/Desktop/Adsız proje.mp4", r"c:\users\x\desktop\AdsıZ PROJE.MP4"));
+            assert!(same_file(r"C:\a\b.mp4", "C:/a/b.mp4"));
+            assert!(!same_file(r"C:\a\b.mp4", r"C:\a\c.mp4"));
+        }
+        // Elsewhere case matters.
+        #[cfg(not(windows))]
+        {
+            assert!(same_file("/home/x/Adsız proje.mp4", "/home/x/Adsız proje.mp4"));
+            assert!(!same_file("/home/x/a.mp4", "/home/x/A.mp4"));
+        }
     }
 
     fn settings(format: Format) -> ExportSettings {
@@ -4584,7 +4597,19 @@ mod tests {
         // Sources of many kinds.
         mk(t, &m("v.mp4"), &["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=5", "-f", "lavfi", "-i", "sine=f=440:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]);
         mk(t, &m("silent.mp4"), &["-f", "lavfi", "-i", "testsrc=s=640x360:r=25:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
-        mk(t, &m("hevc10.mkv"), &["-f", "lavfi", "-i", "testsrc2=s=854x480:r=60:d=5", "-f", "lavfi", "-i", "sine=f=300:d=5:sample_rate=44100", "-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-c:a", "libopus", "-ac", "1", "-shortest"]);
+        // 10-bit HEVC (phone footage). The macOS / Linux FFmpeg has no x265: Apple's
+        // encoder there, else 10-bit H.264 so the source still is 10-bit.
+        if !m("hevc10.mkv").exists() {
+            let src = ["-f", "lavfi", "-i", "testsrc2=s=854x480:r=60:d=5", "-f", "lavfi", "-i", "sine=f=300:d=5:sample_rate=44100"];
+            let tail = ["-c:a", "libopus", "-ac", "1", "-shortest"];
+            let ok = [&["-c:v", "libx265", "-pix_fmt", "yuv420p10le"][..], &["-c:v", "hevc_videotoolbox", "-pix_fmt", "p010le", "-tag:v", "hvc1"][..], &["-c:v", "libx264", "-pix_fmt", "yuv420p10le"][..]]
+                .iter()
+                .any(|enc| {
+                    let o = command(&t.ffmpeg).args(["-y", "-loglevel", "error"]).args(src).args(*enc).args(tail).arg(m("hevc10.mkv")).output().unwrap();
+                    o.status.success()
+                });
+            assert!(ok, "could not make a 10-bit source");
+        }
         mk(t, &m("odd.mov"), &["-f", "lavfi", "-i", "testsrc2=s=853x479:r=24000/1001:d=5", "-f", "lavfi", "-i", "sine=f=600:d=5:sample_rate=96000", "-c:v", "prores_ks", "-pix_fmt", "yuv444p10le", "-c:a", "pcm_s24le", "-ac", "6", "-shortest"]);
         mk(t, &m("land.mp4"), &["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
         // Phone footage: landscape pixels plus a rotation flag.

@@ -21,17 +21,26 @@ pub struct Tools {
 }
 
 static TOOLS: OnceLock<Option<Tools>> = OnceLock::new();
+/// The app's resource folder (set at startup); its `ffmpeg/` holds the bundled build.
+pub static RESOURCE_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 fn candidate_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(d) = std::env::var("KURGU_FFMPEG_DIR") {
         dirs.push(PathBuf::from(d));
     }
+    // The bundled build: <resources>/ffmpeg (Windows next to the exe, macOS
+    // Contents/Resources, Linux /usr/lib/<product name> or inside the AppImage).
+    // Before the exe folder, which on Linux is /usr/bin with a system FFmpeg.
+    if let Some(d) = RESOURCE_DIR.get() {
+        dirs.push(d.join("ffmpeg"));
+    }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             dirs.push(dir.to_path_buf());
             dirs.push(dir.join("ffmpeg"));
             dirs.push(dir.join("resources").join("ffmpeg"));
+            dirs.push(dir.join("..").join("Resources").join("ffmpeg"));
         }
     }
     if let Some(path) = std::env::var_os("PATH") {

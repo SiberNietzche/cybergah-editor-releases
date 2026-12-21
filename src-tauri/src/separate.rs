@@ -338,7 +338,10 @@ mod tests {
 
     #[test]
     fn stems_are_file_safe() {
+        #[cfg(windows)]
         assert_eq!(stem(r"C:\a\Şarkı: 1 (live).mp3"), "Şarkı__1__live_");
+        #[cfg(not(windows))]
+        assert_eq!(stem("/a/Şarkı: 1 (live).mp3"), "Şarkı__1__live_");
     }
 
     /// Full pipeline (decode → model → FLAC) on a real file:
