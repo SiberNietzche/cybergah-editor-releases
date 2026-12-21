@@ -84,12 +84,59 @@ jobs:
           "$APP/Contents/Resources/ffmpeg/ffmpeg" -hide_banner -version | head -1
           arch -x86_64 "$APP/Contents/Resources/ffmpeg/ffmpeg" -hide_banner -version | head -1
           codesign -dv "$APP" 2>&1 | head -5
+      - name: Launch test (the app opens a project; screenshot)
+        run: |
+          APP=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app)
+          mkdir -p /tmp/smoke
+          "$APP/Contents/Resources/ffmpeg/ffmpeg" -y -loglevel error -f lavfi -i testsrc2=s=1280x720:r=30:d=8 -f lavfi -i sine=f=440:d=8 \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest /tmp/smoke/clip.mp4
+          sed "s|__CLIP__|/tmp/smoke/clip.mp4|" .github/smoke/test.kurgu > /tmp/smoke/test.kurgu
+          "$APP/Contents/MacOS/cybergah-editor" /tmp/smoke/test.kurgu > /tmp/smoke/app.log 2>&1 &
+          PID=$!
+          sleep 25
+          screencapture -x /tmp/smoke/screen.png || true
+          kill -0 $PID && echo "app is running" || { echo "app exited"; cat /tmp/smoke/app.log; exit 1; }
+          kill $PID || true
+          ls "$HOME/Library/Application Support/studio.kurgu.app" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-smoke
+          path: /tmp/smoke/*.png
       - uses: actions/upload-artifact@v4
         with:
           name: macos-universal
           path: |
             src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
             src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+
+  test-macos:
+    needs: ffmpeg-macos
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-macos-arm64
+          path: ffmpeg-arm64
+      - run: chmod +x ffmpeg-arm64/ffmpeg ffmpeg-arm64/ffprobe
+      - name: Whisper on macOS (Metal)
+        run: |
+          say -o /tmp/speech.aiff "Hello. This is a short test of automatic subtitles on the Mac."
+          curl -fsSL -o /tmp/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+          ffmpeg-arm64/ffmpeg -hide_banner -loglevel error -i /tmp/speech.aiff \
+            -af "aresample=16000,whisper=model=/tmp/ggml-base.bin:language=en:format=srt:destination=/tmp/out.srt:queue=20:use_gpu=true" -f null -
+          cat /tmp/out.srt
+          grep -qi "subtitles" /tmp/out.srt
+      - name: VideoToolbox encoder
+        run: ffmpeg-arm64/ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=s=640x360:d=1 -c:v h264_videotoolbox -q:v 60 -f null - && echo ok
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: mkdir -p dist
+      - name: Rust tests with the real FFmpeg
+        working-directory: src-tauri
+        run: KURGU_FFMPEG_DIR="$GITHUB_WORKSPACE/ffmpeg-arm64" cargo test --release --lib -- --include-ignored --test-threads=3
 
   linux:
     runs-on: ubuntu-22.04

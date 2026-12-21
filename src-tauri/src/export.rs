@@ -4597,7 +4597,19 @@ mod tests {
         // Sources of many kinds.
         mk(t, &m("v.mp4"), &["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=5", "-f", "lavfi", "-i", "sine=f=440:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]);
         mk(t, &m("silent.mp4"), &["-f", "lavfi", "-i", "testsrc=s=640x360:r=25:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
-        mk(t, &m("hevc10.mkv"), &["-f", "lavfi", "-i", "testsrc2=s=854x480:r=60:d=5", "-f", "lavfi", "-i", "sine=f=300:d=5:sample_rate=44100", "-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-c:a", "libopus", "-ac", "1", "-shortest"]);
+        // 10-bit HEVC (phone footage). The macOS / Linux FFmpeg has no x265: Apple's
+        // encoder there, else 10-bit H.264 so the source still is 10-bit.
+        if !m("hevc10.mkv").exists() {
+            let src = ["-f", "lavfi", "-i", "testsrc2=s=854x480:r=60:d=5", "-f", "lavfi", "-i", "sine=f=300:d=5:sample_rate=44100"];
+            let tail = ["-c:a", "libopus", "-ac", "1", "-shortest"];
+            let ok = [&["-c:v", "libx265", "-pix_fmt", "yuv420p10le"][..], &["-c:v", "hevc_videotoolbox", "-pix_fmt", "p010le", "-tag:v", "hvc1"][..], &["-c:v", "libx264", "-pix_fmt", "yuv420p10le"][..]]
+                .iter()
+                .any(|enc| {
+                    let o = command(&t.ffmpeg).args(["-y", "-loglevel", "error"]).args(src).args(*enc).args(tail).arg(m("hevc10.mkv")).output().unwrap();
+                    o.status.success()
+                });
+            assert!(ok, "could not make a 10-bit source");
+        }
         mk(t, &m("odd.mov"), &["-f", "lavfi", "-i", "testsrc2=s=853x479:r=24000/1001:d=5", "-f", "lavfi", "-i", "sine=f=600:d=5:sample_rate=96000", "-c:v", "prores_ks", "-pix_fmt", "yuv444p10le", "-c:a", "pcm_s24le", "-ac", "6", "-shortest"]);
         mk(t, &m("land.mp4"), &["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=5", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
         // Phone footage: landscape pixels plus a rotation flag.

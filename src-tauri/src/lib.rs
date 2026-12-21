@@ -493,7 +493,8 @@ pub fn run() {
     builder
         .setup(|app| {
             if let Ok(r) = app.path().resource_dir() {
-                let _ = ffmpeg::RESOURCE_DIR.set(r);
+                // Windows returns it as `\\?\C:\…`, which FFmpeg-facing paths avoid.
+                let _ = ffmpeg::RESOURCE_DIR.set(PathBuf::from(dunce(r)));
             }
             if let Ok(d) = app.path().app_data_dir() {
                 models::set_home(d.join("models"));

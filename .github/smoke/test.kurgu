@@ -1,0 +1,175 @@
+{
+ "version": 1,
+ "id": "smoke",
+ "name": "smoke-test",
+ "settings": {
+  "width": 1920,
+  "height": 1080,
+  "fps": 30.0,
+  "background": "#000000"
+ },
+ "media": [
+  {
+   "id": "mclip",
+   "name": "clip.mp4",
+   "path": "__CLIP__",
+   "kind": "video",
+   "duration": 8.0,
+   "width": 1280,
+   "height": 720,
+   "fps": 30.0,
+   "hasAudio": true,
+   "hasVideo": true,
+   "size": 3210796
+  }
+ ],
+ "tracks": [
+  {
+   "id": "t2f59f2e2c0ef",
+   "kind": "text",
+   "name": "Metin 1",
+   "muted": false,
+   "hidden": false,
+   "locked": false,
+   "clips": [
+    {
+     "id": "c00d147f54e30",
+     "kind": "text",
+     "mediaId": null,
+     "start": 0.0,
+     "duration": 8.0,
+     "inPoint": 0.0,
+     "speed": 1.0,
+     "volume": 1.0,
+     "fadeIn": 0.0,
+     "fadeOut": 0.0,
+     "transform": {
+      "x": 0.0,
+      "y": 0.0,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "opacity": 1.0
+     },
+     "filters": {
+      "brightness": 1.0,
+      "contrast": 1.0,
+      "saturation": 1.0,
+      "blur": 0.0,
+      "hue": 0.0,
+      "grayscale": 0.0,
+      "sepia": 0.0,
+      "rGain": 1.0,
+      "gGain": 1.0,
+      "bGain": 1.0,
+      "shadows": 0.0,
+      "highlights": 0.0,
+      "shadowHue": 200.0,
+      "shadowTint": 0.0,
+      "highlightHue": 30.0,
+      "highlightTint": 0.0,
+      "keyMode": 0.0,
+      "keyStrength": 0.5
+     },
+     "text": {
+      "content": "Merhaba Linux",
+      "fontFamily": "Inter, Segoe UI, Arial, sans-serif",
+      "fontSize": 120.0,
+      "color": "#ffffff",
+      "bold": true,
+      "italic": false,
+      "align": "center",
+      "strokeColor": "#000000",
+      "strokeWidth": 0.0,
+      "background": null,
+      "shadow": true,
+      "color2": null,
+      "glow": null,
+      "letterSpacing": 0.0
+     },
+     "color": null,
+     "name": "Klasik",
+     "transitionIn": null,
+     "effect": null,
+     "denoise": false,
+     "audio": null,
+     "crop": null,
+     "bgFill": null,
+     "mask": null,
+     "animOut": null,
+     "volumeRanges": []
+    }
+   ]
+  },
+  {
+   "id": "t2ae6301afd8d",
+   "kind": "video",
+   "name": "Video 1",
+   "muted": false,
+   "hidden": false,
+   "locked": false,
+   "clips": [
+    {
+     "id": "cv1",
+     "kind": "media",
+     "mediaId": "mclip",
+     "start": 0.0,
+     "duration": 8.0,
+     "inPoint": 0.0,
+     "speed": 1.0,
+     "volume": 1.0,
+     "fadeIn": 0.0,
+     "fadeOut": 0.0,
+     "transform": {
+      "x": 0.0,
+      "y": 0.0,
+      "scale": 1.0,
+      "rotation": 0.0,
+      "opacity": 1.0
+     },
+     "filters": {
+      "brightness": 1.0,
+      "contrast": 1.0,
+      "saturation": 1.0,
+      "blur": 0.0,
+      "hue": 0.0,
+      "grayscale": 0.0,
+      "sepia": 0.0,
+      "rGain": 1.0,
+      "gGain": 1.0,
+      "bGain": 1.0,
+      "shadows": 0.0,
+      "highlights": 0.0,
+      "shadowHue": 200.0,
+      "shadowTint": 0.0,
+      "highlightHue": 30.0,
+      "highlightTint": 0.0,
+      "keyMode": 0.0,
+      "keyStrength": 0.5
+     },
+     "text": null,
+     "color": null,
+     "name": "clip.mp4",
+     "transitionIn": null,
+     "effect": null,
+     "denoise": false,
+     "audio": null,
+     "crop": null,
+     "bgFill": null,
+     "mask": null,
+     "animOut": null,
+     "volumeRanges": []
+    }
+   ]
+  },
+  {
+   "id": "t55f7d5c3389f",
+   "kind": "audio",
+   "name": "Ses 1",
+   "muted": false,
+   "hidden": false,
+   "locked": false,
+   "clips": []
+  }
+ ],
+ "markers": []
+}

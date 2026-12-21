@@ -1,3 +1,28 @@
+@font-face {
+  font-family: "CG UI";
+  src: url("/fonts/HankenGrotesk-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "CG UI";
+  src: url("/fonts/HankenGrotesk-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: block;
+}
+@font-face {
+  font-family: "CG UI";
+  src: url("/fonts/HankenGrotesk-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: block;
+}
+@font-face {
+  font-family: "CG UI";
+  src: url("/fonts/HankenGrotesk-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: block;
+}
+
 /* Kurgu Studio — "edit console" theme.
    Graphite chassis, recessed bays, tactile keycaps, amber tally for active state,
    cyan for time/data, brand coral reserved for the Export key. */
@@ -49,8 +74,10 @@
   --accent: var(--tally); /* legacy alias */
   --accent-soft: var(--tally-soft);
 
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  /* Segoe/Bahnschrift exist only on Windows; macOS uses its own system font, Linux the
+     bundled Hanken Grotesk (its default fonts are much wider and clip the labels). */
+  --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, "CG UI", sans-serif;
+  --font-display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", -apple-system, "CG UI", sans-serif;
   color-scheme: dark;
 }
 
