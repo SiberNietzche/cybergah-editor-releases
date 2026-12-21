@@ -63,6 +63,8 @@ autotools() { # name url dir [extra configure args]
   stamp "$name" && return
   fetch "$url" "$name.tar"
   rm -rf "$dir" && tar xf "src/$name.tar"
+  # libvorbis' configure adds a linker flag current Apple linkers reject.
+  [ "$OS" = Darwin ] && sed -i.bak 's/-force_cpusubtype_ALL//g' "$dir/configure"
   (cd "$dir" && ./configure --prefix="$PREFIX" --enable-static --disable-shared --with-pic "$@" \
      && make -j"$JOBS" && make install)
   done_ "$name"

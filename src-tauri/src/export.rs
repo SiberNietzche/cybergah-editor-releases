@@ -2966,10 +2966,19 @@ mod tests {
 
     #[test]
     fn output_over_a_source_is_detected() {
-        // "ı" has no ASCII upper case: only plain letters differ in case here.
-        assert!(same_file(r"C:/Users/X/Desktop/Adsız proje.mp4", r"c:\users\x\desktop\AdsıZ PROJE.MP4"));
-        assert!(same_file(r"C:\a\b.mp4", "C:/a/b.mp4"));
-        assert!(!same_file(r"C:\a\b.mp4", r"C:\a\c.mp4"));
+        // Windows paths ignore case and accept both slashes; "ı" has no ASCII upper case.
+        #[cfg(windows)]
+        {
+            assert!(same_file(r"C:/Users/X/Desktop/Adsız proje.mp4", r"c:\users\x\desktop\AdsıZ PROJE.MP4"));
+            assert!(same_file(r"C:\a\b.mp4", "C:/a/b.mp4"));
+            assert!(!same_file(r"C:\a\b.mp4", r"C:\a\c.mp4"));
+        }
+        // Elsewhere case matters.
+        #[cfg(not(windows))]
+        {
+            assert!(same_file("/home/x/Adsız proje.mp4", "/home/x/Adsız proje.mp4"));
+            assert!(!same_file("/home/x/a.mp4", "/home/x/A.mp4"));
+        }
     }
 
     fn settings(format: Format) -> ExportSettings {
