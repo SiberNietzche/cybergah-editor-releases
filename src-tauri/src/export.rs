@@ -1530,8 +1530,8 @@ pub fn build_args(
                         positioned = false; // transform already baked into the PNG
                     }
                     ClipKind::Color => {
-                        let s = clip.transform.scale.max(0.01);
-                        let (w, h) = (even(pw as f64 * s), even(ph as f64 * s));
+                        let (sx, sy) = clip.transform.axes();
+                        let (w, h) = (even(pw as f64 * sx), even(ph as f64 * sy));
                         let lbl = format!("col{layer}");
                         graph.push(format!(
                             "color=c={}:s={w}x{h}:r={}:d={}[{lbl}]",
@@ -1576,8 +1576,8 @@ pub fn build_args(
                         }
                         if let Some((w, h)) = size {
                             let (fx_const, _) = effect_scale(fx, "t", clip.duration);
-                            let s = clip.transform.scale.max(0.01) * fx_const;
-                            let (w, h) = (even(w * s), even(h * s));
+                            let (sx, sy) = clip.transform.axes();
+                            let (w, h) = (even(w * sx * fx_const), even(h * sy * fx_const));
                             chain.push(format!("scale={w}:{h}:flags=lanczos"));
                             // A zoomed-in photo can be several times the frame: keep only the
                             // part that can ever be on screen. Every layer's filter chain holds
@@ -1683,8 +1683,8 @@ pub fn build_args(
                     if fitted {
                         // already cropped, fitted and in rgba
                     } else if let Some((w, h)) = size {
-                        let s = clip.transform.scale.max(0.01) * fx_const;
-                        let (w, h) = (even(w * s), even(h * s));
+                        let (sx, sy) = clip.transform.axes();
+                        let (w, h) = (even(w * sx * fx_const), even(h * sy * fx_const));
                         chain.push(format!("scale={w}:{h}:flags=lanczos"));
                         chain.push("format=rgba".into());
                     } else {
@@ -2087,7 +2087,7 @@ pub fn build_args(
                 }
                 // Apple's encoder has no CRF: quality is a 1-100 scale, `-q:v`.
                 "h264_videotoolbox" => v.extend(s(&["-c:v", "h264_videotoolbox", "-q:v", &crf(70, 60, 50).to_string(), "-allow_sw", "1", "-pix_fmt", "yuv420p"])),
-                _ => v.extend(s(&["-c:v", "libx264", "-preset", "medium", "-crf", &crf(18, 22, 27).to_string()])),
+                _ => v.extend(s(&["-c:v", "libx264", "-preset", X264_PRESET, "-crf", &crf(18, 22, 27).to_string()])),
             }
             v.extend(s(&["-r", &n(fps)]));
             a.extend(s(&["-c:a", "aac", "-b:a", "192k"]));
@@ -2215,10 +2215,13 @@ fn run_export_pass(
     r
 }
 
+/// Phones encode several times slower: a faster preset there, at the same quality setting.
+const X264_PRESET: &str = if cfg!(target_os = "android") { "veryfast" } else { "medium" };
+
 /// Most picture layers one FFmpeg run renders before the edit is split in time.
 /// Every layer's filter chain is built up front and keeps its frames for the whole
 /// run: a 4 min slideshow of 41 photos took 10 GB and sat at 0 % on smaller PCs.
-const PART_LAYERS: usize = 8;
+const PART_LAYERS: usize = if cfg!(target_os = "android") { 4 } else { 8 };
 /// Shortest piece of a split render, seconds.
 const PART_MIN: f64 = 3.0;
 
@@ -3855,6 +3858,51 @@ mod tests {
         p.tracks[1].clips[0].pos_keys = keys;
         let g = graph_of(&p);
         assert!(g.contains("+(-100+(200)*min(max(("), "{g}");
+    }
+
+    /// Width and height stretched on their own: the export has the size the preview draws.
+    #[test]
+    fn e2e_stretched_layers() {
+        let t = tools().expect("ffmpeg required");
+        let dir = std::env::temp_dir().join("kurgu-stretch");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (kind, scale, sx, sy, want) in [("color", 0.5, 1.5, 0.4, (1440, 216)), ("image", 0.5, 0.5, 2.0, (480, 1080)), ("video", 0.25, 4.0, 2.0, (1920, 540))] {
+            let src = dir.join(if kind == "image" { "a.png" } else { "a.mp4" });
+            let mut p = project();
+            p.settings.background = "#000000".into();
+            p.tracks.truncate(2);
+            p.tracks.remove(0);
+            p.tracks[0].clips.truncate(1);
+            let c = &mut p.tracks[0].clips[0];
+            (c.start, c.in_point, c.duration, c.fade_in, c.fade_out, c.speed) = (0.0, 0.0, 1.0, 0.0, 0.0, 1.0);
+            (c.effect, c.transition_in, c.filters) = (None, None, Default::default());
+            c.transform = crate::project::Transform { scale, sx, sy, ..Default::default() };
+            if kind == "color" {
+                (c.kind, c.media_id, c.color) = (ClipKind::Color, None, Some("#ffffff".into()));
+            } else {
+                assert!(command(&t.ffmpeg)
+                    .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=white:s=640x360:r=30:d=1"])
+                    .args(if kind == "image" { vec!["-frames:v", "1"] } else { vec!["-pix_fmt", "yuv420p"] })
+                    .arg(&src)
+                    .status()
+                    .unwrap()
+                    .success());
+                let id = c.media_id.clone().unwrap();
+                let m = p.media.iter_mut().find(|m| m.id == id).unwrap();
+                (m.path, m.width, m.height, m.has_audio) = (src.display().to_string(), 640, 360, false);
+                m.kind = if kind == "image" { MediaKind::Image } else { MediaKind::Video };
+            }
+            let out = dir.join(format!("{kind}.mp4"));
+            let b = build_args(&p, &settings(Format::Mp4), &HashMap::new(), out.to_str().unwrap(), &[]).unwrap();
+            let o = command(&t.ffmpeg).args(graph_via_file(&b.args).0).output().unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+            // The white area of the first frame.
+            let o = command(&t.ffmpeg).arg("-i").arg(&out).args(["-vf", "scale=1920:1080,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"]).output().unwrap();
+            let px = &o.stdout;
+            let (row, col) = (&px[540 * 1920..541 * 1920], (0..1080).filter(|y| px[y * 1920 + 960] > 128).count());
+            let got = (row.iter().filter(|v| **v > 128).count(), col);
+            assert!(got.0.abs_diff(want.0) <= 4 && got.1.abs_diff(want.1) <= 4, "{kind}: {got:?} instead of {want:?}");
+        }
     }
 
     /// Motion from src/engine/motion.ts (strings generated by it): scale, rotation,

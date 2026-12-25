@@ -465,7 +465,7 @@ export function applyLayout(clipId: string, l: Layout) {
     }
     const fit = c.kind === "media" ? contain(mw, mh, W, H) : { w: W, h: H };
     const scale = Math.min(box.w / fit.w, box.h / fit.h);
-    c.transform = { ...c.transform, x: Math.round(box.cx), y: Math.round(box.cy), scale: Math.round(scale * 1000) / 1000, rotation: 0 };
+    c.transform = { ...c.transform, x: Math.round(box.cx), y: Math.round(box.cy), scale: Math.round(scale * 1000) / 1000, rotation: 0, sx: undefined, sy: undefined };
   });
 }
 

@@ -1148,44 +1148,60 @@ textarea {
   touch-action: none;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 14px color-mix(in srgb, var(--tally) 25%, transparent);
 }
+/* Handles: placed by their centre (left / top come from the overlay). */
 .transform-box .h {
+  --size: 10px;
+  --hit: 10px;
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
   background: #fff;
   border: 2px solid var(--tally);
   border-radius: 3px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-  z-index: 2;
+  z-index: 3;
   touch-action: none;
 }
-/* Larger invisible hit area around each corner handle. */
+/* Sides: a short bar along the edge. */
+.transform-box .h.side {
+  z-index: 2;
+  border-radius: 99px;
+}
+.transform-box :is(.h.l, .h.r) {
+  height: calc(var(--size) * 2);
+  margin-top: calc(var(--size) * -1);
+  cursor: ew-resize;
+}
+.transform-box :is(.h.t, .h.b) {
+  width: calc(var(--size) * 2);
+  margin-left: calc(var(--size) * -1);
+  cursor: ns-resize;
+}
+/* Larger invisible hit area around each handle. */
 .transform-box .h::before {
   content: "";
   position: absolute;
-  inset: -10px;
+  inset: calc(var(--hit) * -1);
 }
-
 .transform-box .h:hover {
   transform: scale(1.25);
 }
-.h.tl { left: -6px; top: -6px; cursor: nwse-resize; }
-.h.tr { right: -6px; top: -6px; cursor: nesw-resize; }
-.h.bl { left: -6px; bottom: -6px; cursor: nesw-resize; }
-.h.br { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.h.tl, .h.br { cursor: nwse-resize; }
+.h.tr, .h.bl { cursor: nesw-resize; }
 /* Touch screens: bigger handles and hit areas. */
 @media (pointer: coarse) {
   .transform-box .h {
-    width: 16px;
-    height: 16px;
+    --size: 15px;
+    --hit: 14px;
   }
-  .transform-box .h::before {
-    inset: -16px;
+  .transform-box .h.side {
+    --size: 9px;
+    --hit: 17px;
   }
-  .h.tl { left: -9px; top: -9px; }
-  .h.tr { right: -9px; top: -9px; }
-  .h.bl { left: -9px; bottom: -9px; }
-  .h.br { right: -9px; bottom: -9px; }
+}
+.fill-screen {
+  margin: 4px 0 10px;
 }
 .transport {
   display: grid;
@@ -4340,6 +4356,9 @@ input[type="range"]::-webkit-slider-thumb {
   height: min(72vh, 720px);
   margin: -16px;
 }
+.guide-back {
+  display: none;
+}
 .guide-nav {
   display: flex;
   flex-direction: column;
@@ -4454,395 +4473,6 @@ input[type="range"]::-webkit-slider-thumb {
   justify-content: space-between;
   margin-top: 18px;
   color: var(--text-3);
-}
-
-/* =====================================================================
-   Phone layout (src/lib/phone.ts): top bar, preview, timeline, tab dock.
-   Library panels and the inspector open in a sheet above the dock.
-   ===================================================================== */
-.app.phone {
-  height: 100dvh;
-  grid-template-rows: auto minmax(0, 0.95fr) minmax(0, 1fr) auto;
-  position: relative;
-  overflow: hidden;
-}
-.app.phone .workspace {
-  display: flex;
-  gap: 0;
-  padding: 4px 4px 0;
-  min-height: 0;
-}
-.app.phone .preview {
-  flex: 1;
-  min-width: 0;
-}
-.app.phone .timeline-wrap {
-  padding: 4px 4px 0;
-}
-
-/* top bar */
-.phone-topbar {
-  position: relative;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: auto;
-  padding: 6px 8px;
-  padding-top: max(6px, env(safe-area-inset-top));
-}
-.phone-topbar .icon-btn {
-  width: 38px;
-  height: 36px;
-  flex: none;
-}
-.phone-topbar .project-title {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.phone-topbar .project-title input {
-  width: 100%;
-  min-width: 0;
-  font-size: 14px;
-}
-.phone-topbar .export-btn {
-  flex: none;
-  height: 36px;
-  padding: 0 14px;
-}
-.phone-menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-}
-.phone-menu {
-  position: absolute;
-  top: calc(100% - 2px);
-  left: 8px;
-  z-index: 41;
-  width: min(280px, calc(100vw - 16px));
-  max-height: calc(100dvh - 80px);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  padding: 6px;
-  background: var(--panel);
-  border: 1px solid var(--line-2, var(--edge));
-  border-radius: 12px;
-  box-shadow: var(--shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.5));
-}
-.phone-menu button,
-.phone-menu-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 46px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 15px;
-  text-align: left;
-}
-.phone-menu button:active {
-  background: var(--hover);
-}
-.phone-menu-row select {
-  flex: 1;
-  height: 38px;
-  font-size: 15px;
-}
-
-/* preview transport: icons only */
-.app.phone .transport {
-  gap: 6px;
-  padding: 4px 8px;
-  min-height: 0;
-}
-.app.phone .transport .btn-label,
-.app.phone .transport-right .res,
-.app.phone .lcd .dur {
-  display: none;
-}
-.app.phone .transport-buttons {
-  gap: 4px;
-}
-.app.phone .transport .icon-btn {
-  width: 38px;
-  height: 36px;
-}
-.app.phone .play-btn {
-  width: 44px;
-  height: 44px;
-}
-.app.phone .lcd {
-  min-width: 0;
-  padding: 4px 8px;
-}
-/* bigger corner handles for fingers */
-.app.phone .transform-box {
-  touch-action: none;
-}
-.app.phone .transform-box .h {
-  width: 16px;
-  height: 16px;
-}
-.app.phone .h.tl { left: -9px; top: -9px; }
-.app.phone .h.tr { right: -9px; top: -9px; }
-.app.phone .h.bl { left: -9px; bottom: -9px; }
-.app.phone .h.br { right: -9px; bottom: -9px; }
-.app.phone .transform-box .h::before {
-  inset: -10px;
-}
-
-/* timeline: a toolbar that scrolls sideways, slim track headers */
-.app.phone .tl-toolbar {
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 4px 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.app.phone .tl-toolbar::-webkit-scrollbar {
-  display: none;
-}
-.app.phone .tl-toolbar .group {
-  flex: none;
-}
-.app.phone .tl-toolbar .btn-label {
-  display: none;
-}
-.app.phone .tl-toolbar .icon-btn,
-.app.phone .tl-toolbar .icon-btn.labeled {
-  width: 38px;
-  min-width: 38px;
-  height: 36px;
-  padding: 0;
-}
-.app.phone .tl-toolbar .zoom input {
-  width: 70px;
-}
-.app.phone .track-head {
-  display: grid;
-  grid-template-columns: 18px auto;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 2px 2px 8px;
-}
-.app.phone .track-head .track-name,
-.app.phone .track-head .del {
-  display: none;
-}
-.app.phone .track-head::before {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  height: auto;
-}
-.app.phone .track-head .kind {
-  grid-area: 1 / 1;
-}
-.app.phone .track-head .track-btns {
-  grid-area: 1 / 2;
-  display: grid;
-  grid-template-columns: repeat(2, 26px);
-  gap: 2px;
-}
-.app.phone .track-head .icon-btn {
-  width: 26px;
-  height: 24px;
-}
-/* dragging clips, trims and the playhead must not scroll the page */
-.app.phone .clip,
-.app.phone .trim,
-.app.phone .playhead-knob,
-.app.phone .ruler {
-  touch-action: none;
-}
-.app.phone .trim {
-  width: 14px;
-}
-
-/* media cards: actions always visible (no hover on touch) */
-.app.phone .card-actions {
-  display: flex;
-}
-.app.phone .card-actions button {
-  width: 30px;
-  height: 30px;
-}
-
-/* bottom dock + sheet */
-.phone-dock-wrap {
-  position: relative;
-  z-index: 20;
-}
-.phone-dock {
-  display: flex;
-  gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 4px 4px max(4px, env(safe-area-inset-bottom));
-  background: var(--bay);
-  border-top: 1px solid var(--line, var(--edge));
-}
-.phone-dock::-webkit-scrollbar {
-  display: none;
-}
-.phone-dock button {
-  flex: 0 0 auto;
-  min-width: 64px;
-  height: 54px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 11px;
-  white-space: nowrap;
-  -webkit-tap-highlight-color: transparent;
-}
-.phone-dock button.on {
-  color: var(--tally);
-  background: var(--hover);
-}
-.phone-dock button.ready:not(.on) {
-  color: var(--text);
-}
-.phone-dock button:disabled {
-  opacity: 0.35;
-}
-.phone-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: min(60dvh, 560px);
-  display: flex;
-  flex-direction: column;
-  background: var(--bay);
-  border-top: 1px solid var(--line-2, var(--edge));
-  border-radius: 16px 16px 0 0;
-  box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.55);
-  animation: phone-sheet-up 0.18s ease-out;
-}
-@keyframes phone-sheet-up {
-  from {
-    transform: translateY(24px);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .phone-sheet {
-    animation: none;
-  }
-}
-.phone-sheet-head {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 8px 6px 16px;
-  font-size: 15px;
-}
-.phone-sheet-head .grip {
-  position: absolute;
-  top: 5px;
-  left: 50%;
-  width: 40px;
-  height: 4px;
-  margin-left: -20px;
-  border-radius: 4px;
-  background: var(--line-2, var(--edge));
-}
-.phone-sheet-close {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 36px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--text-2);
-}
-.phone-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-.phone-sheet-body.panel-content {
-  padding: 4px 12px 14px;
-}
-.phone-sheet-body.edit {
-  display: flex;
-  flex-direction: column;
-}
-.phone-sheet-body .inspector {
-  flex: 1;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: none;
-}
-.phone-sheet-body .inspector > .panel-title {
-  display: none;
-}
-
-/* dialogs fill the phone screen */
-.app.phone .modal {
-  width: calc(100vw - 16px) !important;
-  max-width: none !important;
-  max-height: calc(100dvh - 16px) !important;
-}
-
-/* phone held sideways: preview left, timeline right */
-@media (orientation: landscape) {
-  .app.phone {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-  .app.phone > .topbar,
-  .app.phone > .phone-dock-wrap {
-    grid-column: 1 / -1;
-  }
-  .app.phone > .workspace {
-    grid-row: 2;
-    grid-column: 1;
-    padding-bottom: 4px;
-  }
-  .app.phone > .timeline-wrap {
-    grid-row: 2;
-    grid-column: 2;
-    padding: 4px 4px 4px 0;
-  }
-  .app.phone .phone-topbar {
-    padding-top: 4px;
-    padding-bottom: 4px;
-  }
-  .phone-dock button {
-    height: 44px;
-    flex-direction: row;
-    gap: 6px;
-    font-size: 12px;
-  }
-  .phone-sheet {
-    height: calc(100dvh - 110px);
-    left: auto;
-    width: min(460px, 60vw);
-    border-radius: 16px 0 0 0;
-  }
 }
 
 /* ---- Drag several clips / insertion line / cover marker ---- */
@@ -5215,17 +4845,6 @@ input[type="range"]::-webkit-slider-thumb {
   padding: 3px 9px;
   font-size: 11.5px;
 }
-.app.phone .track-head .tb-slot {
-  display: none;
-}
-.app.phone .track-btns .icon-btn:not(.labeled) {
-  width: 26px;
-  height: 24px;
-}
-.app.phone .track-head .track-btns .del {
-  display: none;
-}
-
 /* ---- Preview grids (inspector: transitions, animations, effects) ---- */
 .fx-grid {
   display: grid;
@@ -5436,4 +5055,29 @@ input[type="range"]::-webkit-slider-thumb {
 .color-drop.on {
   background: var(--tally);
   color: #fff;
+}
+
+/* About: legal texts of the phone app. */
+.about-legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.legal {
+  margin: 0;
+  line-height: 1.55;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.legal h4 {
+  margin: 16px 0 4px;
+}
+.legal p {
+  margin: 6px 0;
+}
+pre.legal {
+  font: 11px/1.5 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
 }

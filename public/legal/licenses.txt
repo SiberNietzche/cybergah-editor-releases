@@ -1,0 +1,29 @@
+CYBERGAH EDİTÖR for Android - third-party software
+
+The app's own source code: MIT license, Copyright (c) 2026 CYBERGAH
+https://github.com/SiberNietzche/cybergah-editor-releases
+
+FFmpeg and FFprobe 9.0.1 - GNU General Public License, version 3
+  Separate programs that the app starts. Full license text below.
+  Source: https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz
+  Build script: scripts/build-ffmpeg-android.sh in the app's source code
+  Built with:
+    x264 (GPL v2 or later)      https://code.videolan.org/videolan/x264
+    libvpx (BSD)                https://chromium.googlesource.com/webm/libvpx
+    LAME 3.100 (LGPL v2)        https://lame.sourceforge.io
+    Opus 1.5.2 (BSD)            https://opus-codec.org
+    Ogg 1.3.5, Vorbis 1.3.7 (BSD)  https://xiph.org
+
+Tauri and its plugins, Rust crates - MIT / Apache-2.0
+React, React DOM, Zustand, lottie-web - MIT
+AndroidX, Material Components - Apache-2.0
+
+Fonts - SIL Open Font License 1.1
+  Abril Fatface, Anton, Archivo Black, Atomic Age, Bangers, Bebas Neue,
+  Black Ops One, Bungee Hairline, Caveat Brush, DM Serif Display,
+  Google Sans Code, Hammersmith One, Hanken Grotesk, Inter, Lobster,
+  Montserrat, Pacifico, Pixelify Sans, Rubik Scribble, Secular One,
+  Shadows Into Light Two, Space Grotesk, Staatliches
+  License texts come with the app's source code (public/fonts/licenses).
+
+Brand marks of X, TikTok and Instagram belong to their owners.

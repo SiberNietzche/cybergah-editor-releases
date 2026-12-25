@@ -3,6 +3,8 @@ import { useEditor } from "../store/editor";
 import { useT, type MessageKey } from "../i18n";
 import { Modal, Segmented } from "./ui";
 import { Icon } from "./Icon";
+import { keepAwake } from "../lib/awake";
+import { usePhone } from "../lib/phone";
 import { AUDIO_FORMATS, SOFT_SUB_FORMATS, api, errorMessage, type ExportDone, type ExportFormat, type ExportProgress, type ExportSettings } from "../lib/api";
 import { exportFcpxml, startExport, type SubtitleMode } from "../lib/actions";
 import { clipFramePath } from "../lib/frames";
@@ -202,6 +204,14 @@ export function ExportDialog() {
   };
 
   const running = phase.kind === "running";
+  useEffect(() => {
+    keepAwake("export", running);
+    return () => keepAwake("export", false);
+  }, [running]);
+  // Phones start with the choices most people make; the rest is one tap away.
+  const phone = usePhone();
+  const [more, setMore] = useState(false);
+  const full = !phone || more;
   const pct = running && phase.p ? Math.round(phase.p.progress * 100) : 0;
 
   return (
@@ -241,7 +251,7 @@ export function ExportDialog() {
               </>
             )}
           </div>
-          <div className="field">
+          {full && <div className="field">
             <label>{tr("export.format")}</label>
             <div className="format-grid">
               {FORMATS.map(([id, name, sub]) => (
@@ -251,7 +261,7 @@ export function ExportDialog() {
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           {hasSubs && !audioOnly && (
             <div className="field">
               <label>{tr("export.subtitles")}</label>
@@ -292,7 +302,7 @@ export function ExportDialog() {
               </div>
             </>
           )}
-          {Object.keys(ranges).length > 1 && (
+          {full && Object.keys(ranges).length > 1 && (
             <div className="field">
               <label>{tr("export.range")}</label>
               <select value={range} onChange={(e) => setRange(e.target.value as RangeMode)}>
@@ -306,7 +316,7 @@ export function ExportDialog() {
               </select>
             </div>
           )}
-          {format !== "gif" && (
+          {full && format !== "gif" && (
             <div className="field">
               <label>{tr("export.loudness")}</label>
               <select value={loudness === null ? "" : String(loudness)} onChange={(e) => setLoudness(e.target.value ? Number(e.target.value) : null)}>
@@ -331,7 +341,7 @@ export function ExportDialog() {
               ]}
             />
           </div>
-          {(format === "mp4" || format === "mkv") && (
+          {full && (format === "mp4" || format === "mkv") && (
             <div className="field">
               <label>{tr("export.encoder")}</label>
               <select value={encoder} onChange={(e) => setEncoder(e.target.value)}>
@@ -345,6 +355,11 @@ export function ExportDialog() {
               </select>
             </div>
           )}
+          {phone && (
+            <button type="button" className="btn wide export-more" aria-expanded={more} onClick={() => setMore(!more)}>
+              {tr(more ? "m.lessSettings" : "m.moreSettings")}
+            </button>
+          )}
           <div className="export-summary">
             <span>
               {tr("export.duration")}: <b>{shortTime(span[1] - span[0])}</b>
@@ -356,9 +371,9 @@ export function ExportDialog() {
             )}
           </div>
           <div className="modal-actions">
-            <button type="button" className="btn ghost" title={tr("export.fcpxmlHint")} onClick={() => void exportFcpxml()} disabled={duration <= 0}>
+            {full && <button type="button" className="btn ghost" title={tr("export.fcpxmlHint")} onClick={() => void exportFcpxml()} disabled={duration <= 0}>
               FCPXML
-            </button>
+            </button>}
             <button type="button" className="btn" onClick={close}>
               {tr("common.cancel")}
             </button>
@@ -389,7 +404,7 @@ export function ExportDialog() {
             {phase.p && <span>{tr("export.eta", { done: shortTime(phase.p.secondsDone), total: shortTime(phase.p.totalSeconds) })}</span>}
             {phase.p?.speed && <span>{tr("export.speed", { speed: phase.p.speed })}</span>}
           </div>
-          <p className="path">{phase.path}</p>
+          {!phase.path.startsWith("content://") && <p className="path">{phase.path}</p>}
           <div className="modal-actions">
             <button
               type="button"
@@ -411,7 +426,7 @@ export function ExportDialog() {
         <div className={`export-result ${phase.result.ok ? "ok" : "fail"}`}>
           <Icon name={phase.result.ok ? "check" : "alert"} size={40} />
           <h3>{phase.result.ok ? tr("export.done") : phase.result.cancelled ? tr("export.cancelled") : tr("export.failed")}</h3>
-          {phase.result.ok && <p className="path">{phase.result.outputPath}</p>}
+          {phase.result.ok && !phase.result.outputPath.startsWith("content://") && <p className="path">{phase.result.outputPath}</p>}
           {phase.result.error && <pre className="error-log">{phase.result.error}</pre>}
           <div className="modal-actions">
             {/* A content:// destination (Android) has no folder to open. */}

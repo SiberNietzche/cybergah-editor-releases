@@ -17,6 +17,7 @@ import {
   type CaptionLook,
   type CaptionPlace,
 } from "../lib/subtitles";
+import { isAndroid } from "../lib/phone";
 import { shortTime } from "../lib/util";
 import { clipEnd, type Clip } from "../types/project";
 
@@ -134,8 +135,10 @@ export function SubtitlesTab() {
   return (
     <div className="library-tab subs-tab">
       <h2 className="panel-heading">{tr("tab.subtitles")}</h2>
-      <p className="lib-hint">{tr("subs.hint")}</p>
+      <p className={isAndroid ? "lib-hint keep" : "lib-hint"}>{tr(isAndroid ? "m.subsHint" : "subs.hint")}</p>
 
+      {/* Speech recognition is not part of the Android build. */}
+      {!isAndroid && <>
       <div className="subs-card">
         <div className="subs-status">
           <Status ok={!!env?.generalModel} label={tr("subs.model.general")} />
@@ -253,6 +256,8 @@ export function SubtitlesTab() {
           <span>{stage.text}</span>
         </div>
       )}
+
+      </>}
 
       <div className="subs-import">
         <h3 className="panel-subtitle">{tr("subs.import")}</h3>

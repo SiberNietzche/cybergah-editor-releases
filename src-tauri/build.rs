@@ -18,6 +18,10 @@ fn embed_stickers() {
         let mut packs: Vec<_> = std::fs::read_dir(&root).into_iter().flatten().flatten().filter(|d| d.path().is_dir()).collect();
         packs.sort_by_key(|d| d.file_name());
         for pack in packs {
+            // The club's artwork is not ours to publish on Google Play.
+            if pack.file_name() == "amedspor" {
+                continue;
+            }
             let mut files: Vec<_> = std::fs::read_dir(pack.path())
                 .into_iter()
                 .flatten()

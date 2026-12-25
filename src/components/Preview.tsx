@@ -4,10 +4,12 @@ import { PreviewEngine } from "../engine/player";
 import { useT } from "../i18n";
 import { IconButton } from "./ui";
 import { timecode } from "../lib/util";
-import { clipPos, fitSize, maskActive, projectDuration, setClipPos } from "../types/project";
+import { clipSize, maxScale, setClipBox, stretchX, stretchY } from "../lib/clipsize";
+import { clipKeyed, maskActive, projectDuration, setClipKeyed, setClipPos, } from "../types/project";
 import { toHex, useEyedrop } from "../lib/eyedrop";
 
-export function Preview() {
+/** `bare`: only the picture (the phone layout has its own controls). */
+export function Preview({ bare = false }: { bare?: boolean } = {}) {
   const tr = useT();
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -17,7 +19,7 @@ export function Preview() {
   const playing = useEditor((s) => s.playing);
   const playhead = useEditor((s) => s.playhead);
   const duration = useEditor((s) => projectDuration(s.project));
-  const [box, setBox] = useState({ w: 640, h: 360 });
+  const [box, setBox] = useState({ w: 640, h: 360, roomX: 0, roomY: 0 });
   // Full screen: the stage fills the screen (a sharper canvas) and gets its own controls.
   const [fs, setFs] = useState(false);
   useEffect(() => {
@@ -41,13 +43,15 @@ export function Preview() {
     const fit = () => {
       const r = fs ? { width: window.innerWidth + 24, height: window.innerHeight + 24 } : el.getBoundingClientRect();
       const aspect = settings.width / settings.height;
-      let w = r.width - 24;
+      const pad = bare ? 0 : 24;
+      let w = r.width - pad;
       let h = w / aspect;
-      if (h > r.height - 24) {
-        h = r.height - 24;
+      if (h > r.height - pad) {
+        h = r.height - pad;
         w = h * aspect;
       }
-      setBox({ w: Math.max(80, Math.floor(w)), h: Math.max(45, Math.floor(h)) });
+      // Free space around the picture: handles may sit there.
+      setBox({ w: Math.max(80, Math.floor(w)), h: Math.max(45, Math.floor(h)), roomX: Math.max(0, (r.width - w) / 2), roomY: Math.max(0, (r.height - h) / 2) });
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -57,33 +61,35 @@ export function Preview() {
       ro.disconnect();
       window.removeEventListener("resize", fit);
     };
-  }, [settings.width, settings.height, fs]);
+  }, [settings.width, settings.height, fs, bare]);
 
   // Canvas backing store: display size × DPR, capped at project resolution.
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
-    const dpr = window.devicePixelRatio || 1;
+    // Phones have 3 pixels per point; two are plenty and keep playback smooth.
+    const dpr = Math.min(bare ? 2 : 8, window.devicePixelRatio || 1);
     const w = Math.min(settings.width, Math.round(box.w * dpr));
     c.width = w;
     c.height = Math.round((w * settings.height) / settings.width);
     engineRef.current?.invalidate();
-  }, [box, settings.width, settings.height]);
+  }, [box, settings.width, settings.height, bare]);
 
+  const touch = useStageTouch(stageRef, box.w / settings.width, bare);
   const { setPlaying, setPlayhead } = useEditor.getState();
   const fps = settings.fps || 30;
 
   return (
     <section className="preview">
       <div className="preview-stage-wrap" ref={wrapRef}>
-        <div className="preview-stage" ref={stageRef} style={{ width: box.w, height: box.h }}>
+        <div className="preview-stage" ref={stageRef} style={{ width: box.w, height: box.h }} {...touch}>
           <canvas ref={canvasRef} style={{ width: box.w, height: box.h }} />
-          <TransformOverlay scale={box.w / settings.width} />
+          <TransformOverlay scale={box.w / settings.width} roomX={fs ? 0 : box.roomX} roomY={fs ? 0 : box.roomY} />
           <EyedropOverlay />
           {fs && <FullscreenControls />}
         </div>
       </div>
-      <div className="transport">
+      {!bare && <div className="transport">
         <div className="lcd" aria-live="off">
           <span className="now">{timecode(playhead, fps)}</span>
           <span className="dur">{timecode(duration, fps)}</span>
@@ -124,7 +130,7 @@ export function Preview() {
             }}
           />
         </div>
-      </div>
+      </div>}
     </section>
   );
 }
@@ -208,8 +214,87 @@ function FullscreenControls() {
   );
 }
 
+/** The topmost visible clip at project point (x, y) of the frame at the playhead. */
+function clipAt(x: number, y: number): string | null {
+  const { project, playhead } = useEditor.getState();
+  for (const tr of project.tracks) {
+    if (tr.hidden || tr.locked || tr.kind === "audio" || tr.kind === "effect") continue;
+    for (const c of tr.clips) {
+      if (playhead < c.start || playhead >= c.start + c.duration) continue;
+      const k = clipKeyed(c, playhead - c.start);
+      const s = clipSize(c, project.media.find((m) => m.id === c.mediaId), project.settings);
+      const dx = x - project.settings.width / 2 - k.x;
+      const dy = y - project.settings.height / 2 - k.y;
+      const a = (-k.r * Math.PI) / 180;
+      const px = Math.abs(dx * Math.cos(a) - dy * Math.sin(a));
+      const py = Math.abs(dx * Math.sin(a) + dy * Math.cos(a));
+      // At least a finger wide.
+      if (px <= Math.max((s.w * k.s * stretchX(c.transform)) / 2, 40) && py <= Math.max((s.h * k.s * stretchY(c.transform)) / 2, 40)) return c.id;
+    }
+  }
+  return null;
+}
+
+/**
+ * Touch on the phone's preview: a tap selects what is under the finger, two
+ * fingers resize and turn the selected clip.
+ */
+function useStageTouch(stage: React.RefObject<HTMLDivElement | null>, scale: number, on: boolean) {
+  const g = useRef<{ x: number; y: number; at: number; moved: boolean; pinch: null | { d: number; a: number; s: number; r: number; max: number; id: string; key: string } } | null>(null);
+  if (!on) return {};
+  const two = (e: React.TouchEvent) => {
+    const [a, b] = [e.touches[0], e.touches[1]];
+    return { d: Math.max(8, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)), a: (Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180) / Math.PI };
+  };
+  return {
+    onTouchStart: (e: React.TouchEvent) => {
+      const st = useEditor.getState();
+      if (e.touches.length === 1) {
+        g.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now(), moved: false, pinch: null };
+      } else if (e.touches.length === 2 && g.current) {
+        const clip = selectedClip(st);
+        g.current.moved = true;
+        if (!clip || clip.kind === "effect" || useEyedrop.getState().active) return;
+        const k = clipKeyed(clip, st.playhead - clip.start);
+        pinching = true;
+        g.current.pinch = { ...two(e), s: k.s, r: k.r, max: maxScale(clip), id: clip.id, key: `pinch-${clip.id}-${Date.now()}` };
+      }
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      const c = g.current;
+      if (!c) return;
+      if (Math.hypot(e.touches[0].clientX - c.x, e.touches[0].clientY - c.y) > 8) c.moved = true;
+      const p = c.pinch;
+      if (!p || e.touches.length < 2) return;
+      const now = two(e);
+      let s = Math.min(p.max, Math.max(0.02, p.s * (now.d / p.d)));
+      if (Math.abs(s - 1) < 0.03) s = 1;
+      // Turning needs a clear twist, and rests on quarter turns.
+      let turn = ((now.a - p.a + 540) % 360) - 180;
+      turn = Math.abs(turn) < 8 ? 0 : turn - Math.sign(turn) * 8;
+      let r = p.r + turn;
+      if (Math.abs(r - Math.round(r / 90) * 90) < 4) r = Math.round(r / 90) * 90;
+      useEditor.getState().updateClip(p.id, (x) => setClipKeyed(x, useEditor.getState().playhead - x.start, { s: Math.round(s * 1000) / 1000, r: Math.round(r) }), p.key);
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const c = g.current;
+      if (e.touches.length) return;
+      pinching = false;
+      g.current = null;
+      if (!c || c.moved || Date.now() - c.at > 400 || useEyedrop.getState().active) return;
+      const r = stage.current?.getBoundingClientRect();
+      if (!r) return;
+      const id = clipAt((c.x - r.left) / scale, (c.y - r.top) / scale);
+      useEditor.getState().select(id ? [id] : []);
+    },
+  };
+}
+
+/** Two fingers are resizing: the one-finger move must not run at the same time. */
+let pinching = false;
+
 /** Drag the selected visual clip directly in the preview to move it. */
-function TransformOverlay({ scale }: { scale: number }) {
+function TransformOverlay({ scale, roomX, roomY }: { scale: number; roomX: number; roomY: number }) {
   const clip = useEditor(selectedClip);
   const playhead = useEditor((s) => s.playhead);
   const media = useEditor((s) => s.project.media.find((m) => m.id === clip?.mediaId));
@@ -217,33 +302,18 @@ function TransformOverlay({ scale }: { scale: number }) {
   if (!clip || playhead < clip.start || playhead >= clip.start + clip.duration) return null;
   if (clip.kind === "media" && media?.kind === "audio") return null;
 
-  let w = settings.width;
-  let h = settings.height;
-  if (clip.kind === "media" && media) {
-    const cr = clip.crop;
-    const mw = (media.width || settings.width) * (cr ? Math.max(0.05, 1 - cr.l - cr.r) : 1);
-    const mh = (media.height || settings.height) * (cr ? Math.max(0.05, 1 - cr.t - cr.b) : 1);
-    const fitted = fitSize(clip.fit, mw, mh, settings.width, settings.height);
-    w = fitted.w;
-    h = fitted.h;
-  } else if (clip.kind === "text" && clip.text?.shape && !clip.text.content) {
-    w = clip.text.shape.w;
-    h = clip.text.shape.h;
-  } else if (clip.kind === "text" && clip.text) {
-    const lines = clip.text.content.split("\n");
-    h = clip.text.fontSize * 1.2 * lines.length + clip.text.fontSize * 0.4;
-    w = Math.max(...lines.map((l) => l.length)) * clip.text.fontSize * 0.58 + clip.text.fontSize * 0.6;
-  }
-  w *= clip.transform.scale * scale;
-  h *= clip.transform.scale * scale;
-  // With position keyframes the box follows the animated position.
+  const base = clipSize(clip, media, settings);
+  // With keyframes the box follows the animated position, size and angle.
   const local = playhead - clip.start;
-  const pos = clipPos(clip, local);
+  const pos = clipKeyed(clip, local);
+  const w = base.w * pos.s * stretchX(clip.transform) * scale;
+  const h = base.h * pos.s * stretchY(clip.transform) * scale;
   const cx = (settings.width / 2 + pos.x) * scale;
   const cy = (settings.height / 2 + pos.y) * scale;
 
   const onPointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
+    if (clip.kind === "effect") return; // covers the whole picture
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
@@ -255,7 +325,16 @@ function TransformOverlay({ scale }: { scale: number }) {
     let fx = pos.x;
     let fy = pos.y;
     const key = `move-${clip.id}-${Date.now()}`;
+    // A finger is never quite still: a tap must not shift the clip.
+    let slack = e.pointerType === "touch" ? 6 : 0;
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId || pinching) return;
+      if (slack) {
+        if (Math.hypot(ev.clientX - lx, ev.clientY - ly) < slack) return;
+        slack = 0;
+        lx = ev.clientX;
+        ly = ev.clientY;
+      }
       // Shift: a quarter of the pointer movement, for fine placement.
       const k = ev.shiftKey ? 0.25 : 1;
       fx += ((ev.clientX - lx) * k) / scale;
@@ -290,7 +369,8 @@ function TransformOverlay({ scale }: { scale: number }) {
     const ccx = stage.left + cx;
     const ccy = stage.top + cy;
     const d0 = Math.max(4, Math.hypot(e.clientX - ccx, e.clientY - ccy));
-    const s0 = clip.transform.scale;
+    const s0 = pos.s;
+    const top = maxScale(clip);
     const key = `scale-${clip.id}-${Date.now()}`;
     let lastD = d0;
     let fs = s0;
@@ -298,14 +378,12 @@ function TransformOverlay({ scale }: { scale: number }) {
       const d = Math.hypot(ev.clientX - ccx, ev.clientY - ccy);
       // Shift: a quarter of the change, for fine sizing.
       const k = ev.shiftKey ? 0.25 : 1;
-      fs = Math.min(10, Math.max(0.02, fs * (1 + ((d - lastD) / Math.max(4, lastD)) * k)));
+      fs = Math.min(top, Math.max(0.02, fs * (1 + ((d - lastD) / Math.max(4, lastD)) * k)));
       lastD = d;
       let ns = fs;
       // Snap to 100% (not with Alt / Shift).
       if (!ev.altKey && !ev.shiftKey && Math.abs(ns - 1) < 0.015) ns = 1;
-      useEditor.getState().updateClip(clip.id, (c) => {
-        c.transform.scale = Math.round(ns * 1000) / 1000;
-      }, key);
+      useEditor.getState().updateClip(clip.id, (c) => setClipKeyed(c, local, { s: Math.round(ns * 1000) / 1000 }), key);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -317,6 +395,83 @@ function TransformOverlay({ scale }: { scale: number }) {
     window.addEventListener("pointerup", up);
   };
 
+  /**
+   * Side handles: only the width (`ax` = ±1) or only the height (`ay` = ±1) changes and the
+   * opposite edge stays where it is. With keyframes the layer grows from its centre, so
+   * that no position key is written. The edge catches on the frame's edge.
+   */
+  const onSideDown = (e: React.PointerEvent, ax: number, ay: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const keyed = !!clip.posKeys?.length;
+    const a = (pos.r * Math.PI) / 180;
+    // Outward direction of the handle in the frame.
+    const ux = ax * Math.cos(a) - ay * Math.sin(a);
+    const uy = ax * Math.sin(a) + ay * Math.cos(a);
+    const size0 = (ax ? w : h) / scale;
+    const edge = (Math.abs(ux) > 0.999 ? settings.width : settings.height) / 2;
+    const straight = Math.abs(ux) > 0.999 || Math.abs(uy) > 0.999;
+    const at0 = (Math.abs(ux) > 0.999 ? pos.x * Math.sign(ux) : pos.y * Math.sign(uy)) + size0 / 2;
+    const key = `stretch-${clip.id}-${Date.now()}`;
+    let lx = e.clientX;
+    let ly = e.clientY;
+    let d = 0;
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId || pinching) return;
+      // Shift: a quarter of the pointer movement, for fine sizing.
+      d += (((ev.clientX - lx) * ux + (ev.clientY - ly) * uy) * (ev.shiftKey ? 0.25 : 1)) / scale;
+      lx = ev.clientX;
+      ly = ev.clientY;
+      let by = d;
+      if (straight && !ev.altKey && !ev.shiftKey && Math.abs(at0 + by - edge) < 8 / scale) by = edge - at0;
+      const size = Math.max(8, size0 + by * (keyed ? 2 : 1));
+      useEditor.getState().updateClip(
+        clip.id,
+        (c) => {
+          setClipBox(c, base, pos.s, ax ? size : null, ay ? size : null);
+          if (keyed) return;
+          // What the clip really became (limits, whole pixels) decides how far its centre moves.
+          const now = clipSize(c, media, settings);
+          const real = pos.s * (ax ? now.w * stretchX(c.transform) : now.h * stretchY(c.transform));
+          const half = (real - size0) / 2;
+          c.transform.x = Math.round((pos.x + ux * half) * 10) / 10;
+          c.transform.y = Math.round((pos.y + uy * half) * 10) / 10;
+        },
+        key,
+      );
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  // Handles sit on the box. Of a layer as big as the frame (or bigger) they stay inside the
+  // picture, where they can be seen and caught; around a small one they move outward, so
+  // that the middle is free for moving it.
+  const span = (c: number, size: number, frame: number, room: number): [number, number] => {
+    const lo = c - size / 2;
+    const hi = c + size / 2;
+    const out = size < 44 ? Math.max(8, (44 - size) / 2) : clip.kind === "text" ? 8 : 0;
+    // How near a handle's centre may come to the edge of what is visible.
+    const near = 9 - room;
+    if (Math.abs(pos.r % 180) > 0.01 || hi < 24 || lo > frame - 24) return [-out, size + out];
+    const a = Math.max(lo - out, Math.min(near, hi - 24));
+    const b = Math.min(hi + out, Math.max(frame - near, lo + 24));
+    const flip = Math.abs(Math.round(pos.r / 180)) % 2 === 1;
+    return flip ? [hi - b, hi - a] : [a - lo, b - lo];
+  };
+  const [hx0, hx1] = span(cx, w, settings.width * scale, roomX);
+  const [hy0, hy1] = span(cy, h, settings.height * scale, roomY);
+  const mx = (hx0 + hx1) / 2;
+  const my = (hy0 + hy1) / 2;
+  const corners = [["tl", hx0, hy0], ["tr", hx1, hy0], ["bl", hx0, hy1], ["br", hx1, hy1]] as const;
+  const sides = [["l", hx0, my, -1, 0], ["r", hx1, my, 1, 0], ["t", mx, hy0, 0, -1], ["b", mx, hy1, 0, 1]] as const;
+
   return (
     <div
       className="transform-box"
@@ -326,13 +481,19 @@ function TransformOverlay({ scale }: { scale: number }) {
         top: cy - h / 2,
         width: w,
         height: h,
-        transform: `rotate(${clip.transform.rotation}deg)`,
+        transform: `rotate(${pos.r}deg)`,
       }}
     >
-      <span className="h tl" onPointerDown={onHandleDown} />
-      <span className="h tr" onPointerDown={onHandleDown} />
-      <span className="h bl" onPointerDown={onHandleDown} />
-      <span className="h br" onPointerDown={onHandleDown} />
+      {clip.kind !== "effect" && (
+        <>
+          {sides.map(([id, left, top, ax, ay]) => (
+            <span key={id} className={`h side ${id}`} style={{ left, top }} onPointerDown={(e) => onSideDown(e, ax, ay)} />
+          ))}
+          {corners.map(([id, left, top]) => (
+            <span key={id} className={`h ${id}`} style={{ left, top }} onPointerDown={onHandleDown} />
+          ))}
+        </>
+      )}
       {clip.mask && <MaskBox clip={clip} boxW={w} boxH={h} on={maskActive(clip.mask, playhead - clip.start)} />}
     </div>
   );

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds a static-codec ffmpeg + ffprobe command-line pair for Android arm64
+# Builds a static-codec ffmpeg + ffprobe command-line pair for Android
 # (run inside Linux / WSL). Output: $OUT/ffmpeg and $OUT/ffprobe, which the
-# Android build ships as lib/arm64-v8a/libffmpeg.so and libffprobe.so so that
+# Android build ships as lib/<abi>/libffmpeg.so and libffprobe.so so that
 # Android extracts them to the app's native library folder, where they may run.
 #
-# Usage: bash scripts/build-ffmpeg-android.sh [out-dir]
+# Usage: [ABI=arm64-v8a|armeabi-v7a] bash scripts/build-ffmpeg-android.sh [out-dir]
 set -euo pipefail
 
 API=24
@@ -13,16 +13,26 @@ NDK_VER=r27c
 # the stream header ("Invalid color space"); 9.0 handles them, as on desktop.
 FFMPEG_VER=9.0.1
 WORK=${WORK:-$HOME/cybergah-ffmpeg-android}
-OUT=${1:-$WORK/out}
-JOBS=$(nproc)
+ABI=${ABI:-arm64-v8a}
+JOBS=${JOBS:-$(nproc)}
+case $ABI in
+  arm64-v8a) # built directly in $WORK
+    B=$WORK HOST=aarch64-linux-android CLANG=aarch64-linux-android VPX=arm64-android-gcc
+    FF="--arch=aarch64 --cpu=armv8-a" ;;
+  armeabi-v7a) # older and cheaper phones with a 32-bit Android
+    B=$WORK/$ABI HOST=arm-linux-androideabi CLANG=armv7a-linux-androideabi VPX=armv7-android-gcc
+    FF="--arch=arm --cpu=armv7-a --enable-neon --enable-thumb" ;;
+  *) echo "unknown ABI $ABI"; exit 1 ;;
+esac
+OUT=${1:-$B/out}
 
-mkdir -p "$WORK/src" "$OUT"
+mkdir -p "$WORK/src" "$B" "$OUT"
 cd "$WORK"
 
 fetch() { # url file
-  [ -f "src/$2" ] && return 0
-  curl -fL --retry 3 -o "src/$2.part" "$1"
-  mv -f "src/$2.part" "src/$2"
+  [ -f "$WORK/src/$2" ] && return 0
+  curl -fL --retry 3 -o "$WORK/src/$2.part" "$1"
+  mv -f "$WORK/src/$2.part" "$WORK/src/$2"
 }
 
 # --- Android NDK (Linux) -----------------------------------------------------
@@ -47,14 +57,14 @@ PY
 fi
 TC="$WORK/android-ndk-$NDK_VER/toolchains/llvm/prebuilt/linux-x86_64"
 SYSROOT="$TC/sysroot"
-HOST=aarch64-linux-android
-export CC="$TC/bin/$HOST$API-clang" CXX="$TC/bin/$HOST$API-clang++"
+export CC="$TC/bin/$CLANG$API-clang" CXX="$TC/bin/$CLANG$API-clang++"
 export AR="$TC/bin/llvm-ar" RANLIB="$TC/bin/llvm-ranlib" STRIP="$TC/bin/llvm-strip" NM="$TC/bin/llvm-nm"
 export AS="$CC" LD="$CC"
-PREFIX="$WORK/prefix"
+PREFIX="$B/prefix"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
 export CFLAGS="-O2 -fPIC" CXXFLAGS="-O2 -fPIC"
 mkdir -p "$PREFIX"
+cd "$B"
 
 stamp() { [ -f "$PREFIX/.$1" ]; }
 done_() { touch "$PREFIX/.$1"; }
@@ -62,6 +72,8 @@ done_() { touch "$PREFIX/.$1"; }
 # --- x264 ------------------------------------------------------------------------
 if ! stamp x264; then
   rm -rf x264 && git clone --depth 1 https://code.videolan.org/videolan/x264.git x264
+  # A speed test that reads the processor's counters; it can crash and gains nothing on current phones.
+  sed -i '/flags |= x264_cpu_fast_neon_mrc_test/d' x264/common/cpu.c
   (cd x264 && ./configure --prefix="$PREFIX" --host=$HOST --cross-prefix="$TC/bin/llvm-" --sysroot="$SYSROOT"       --enable-static --enable-pic --disable-cli)
   (cd x264 && make -j"$JOBS" && make install)
   done_ x264
@@ -70,8 +82,8 @@ fi
 # --- libvpx ----------------------------------------------------------------------
 if ! stamp vpx; then
   fetch https://github.com/webmproject/libvpx/archive/refs/tags/v1.15.0.tar.gz vpx.tar.gz
-  rm -rf libvpx-1.15.0 && tar xf src/vpx.tar.gz
-  (cd libvpx-1.15.0 && CROSS="$TC/bin/llvm-" LD="$CC" ./configure --prefix="$PREFIX" --target=arm64-android-gcc \
+  rm -rf libvpx-1.15.0 && tar xf "$WORK/src/vpx.tar.gz"
+  (cd libvpx-1.15.0 && CROSS="$TC/bin/llvm-" LD="$CC" ./configure --prefix="$PREFIX" --target=$VPX \
       --enable-pic --enable-static --disable-shared --disable-examples --disable-tools --disable-docs \
       --disable-unit-tests --disable-webm-io --disable-libyuv --enable-vp9-highbitdepth \
    && make -j"$JOBS" && make install)
@@ -82,7 +94,7 @@ autotools() { # name url dir [extra configure args]
   local name=$1 url=$2 dir=$3; shift 3
   stamp "$name" && return
   fetch "$url" "$name.tar"
-  rm -rf "$dir" && tar xf "src/$name.tar"
+  rm -rf "$dir" && tar xf "$WORK/src/$name.tar"
   (cd "$dir" && ./configure --prefix="$PREFIX" --host=$HOST --enable-static --disable-shared --with-pic "$@" \
      && make -j"$JOBS" && make install)
   done_ "$name"
@@ -95,11 +107,11 @@ autotools vorbis https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.
 
 # --- FFmpeg ----------------------------------------------------------------------
 fetch "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz" "ffmpeg-$FFMPEG_VER.tar.xz"
-rm -rf "ffmpeg-$FFMPEG_VER" && tar xf "src/ffmpeg-$FFMPEG_VER.tar.xz"
+rm -rf "ffmpeg-$FFMPEG_VER" && tar xf "$WORK/src/ffmpeg-$FFMPEG_VER.tar.xz"
 cd "ffmpeg-$FFMPEG_VER"
 ./configure \
-  --prefix="$WORK/ffmpeg-install" \
-  --target-os=android --arch=aarch64 --cpu=armv8-a --enable-cross-compile \
+  --prefix="$B/ffmpeg-install" \
+  --target-os=android $FF --enable-cross-compile \
   --cc="$CC" --cxx="$CXX" --ar="$AR" --ranlib="$RANLIB" --strip="$STRIP" --nm="$NM" \
   --sysroot="$SYSROOT" --pkg-config=pkg-config --pkg-config-flags=--static \
   --extra-cflags="-I$PREFIX/include -fPIC" --extra-ldflags="-L$PREFIX/lib -pie -Wl,-z,max-page-size=16384" --extra-libs="-lm" \

@@ -241,8 +241,20 @@ export const fileUrl = (path: string) => {
   return convertFileSrc(path);
 };
 
+/** The file name to show for a picked path; asks the phone for a content:// address ("" when unknown). */
+export function pickedName(path: string): string {
+  if (!path.startsWith("content://")) return path.split(/[\\/]/).pop() ?? path;
+  const host = (window as { KurguHost?: { displayName?: (uri: string) => string } }).KurguHost;
+  return host?.displayName?.(path)?.trim() ?? "";
+}
+
 /** Opens a web page in the user's browser (a new tab when running in a browser). */
 export async function openUrl(url: string): Promise<void> {
+  const host = (window as { KurguHost?: { openUrl?: (url: string) => boolean } }).KurguHost;
+  if (host?.openUrl) {
+    if (!host.openUrl(url)) throw new Error(url);
+    return;
+  }
   if (isTauri()) return api.openUrl(url);
   window.open(url, "_blank", "noopener,noreferrer");
 }

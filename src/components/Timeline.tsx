@@ -1,9 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
-import { isPhone } from "../lib/phone";
 import { useContextMenu, type MenuSwatches } from "./ContextMenu";
 import { addPhotoLayerDialog, addStickerVideo, freezeFrame, pickCoverImage } from "../lib/actions";
 import { DRAG_EFFECT, DRAG_FILTER, DRAG_ITEMS, DRAG_STICKER, DRAG_TEMPLATE, DRAG_TRANSITION, filterById, templateById } from "./LibraryTabs";
+import { buildTemplate } from "../templates";
 import { DEFAULT_TRANSITION_DURATION } from "../engine/transitions";
 import { DEFAULT_EFFECT_INTENSITY } from "../engine/effects";
 import { durationForSpan, srcAt, srcSpan } from "../engine/speed";
@@ -19,14 +19,14 @@ import { fileUrl } from "../lib/api";
 import { clamp, shortTime } from "../lib/util";
 import { clipEnd, projectDuration, type Clip, type MediaItem, type Track } from "../types/project";
 
-// Track header width; narrower on phones (decided at startup).
-const HEAD_W = isPhone() ? 88 : 216;
+// Track header width.
+const HEAD_W = 216;
 const RULER_H = 28;
 const SNAP_PX = 8;
 const TRACK_H: Record<Track["kind"], number> = { video: 64, audio: 52, text: 40, effect: 36 };
 
 /** Cover menu: this frame, a picture file, or none. */
-function openCoverMenu(x: number, y: number, tr: ReturnType<typeof useT>) {
+export function openCoverMenu(x: number, y: number, tr: ReturnType<typeof useT>) {
   const s = useEditor.getState();
   const hasCover = s.project.cover != null || !!s.project.coverImage;
   useContextMenu.getState().show(x, y, [
@@ -373,7 +373,7 @@ export function Timeline() {
 }
 
 /** Whether `clip` touches a neighbour it can be merged with. */
-function joinable(track: Track, clip: Clip): boolean {
+export function joinable(track: Track, clip: Clip): boolean {
   const sorted = [...track.clips].sort((a, b) => a.start - b.start);
   const i = sorted.findIndex((c) => c.id === clip.id);
   return (i > 0 && canJoin(sorted[i - 1], clip)) || (i >= 0 && i < sorted.length - 1 && canJoin(clip, sorted[i + 1]));
@@ -393,7 +393,7 @@ export function runJoin(tr: ReturnType<typeof useT>) {
  * The two delete commands of the context menus: Del does what the "close gaps"
  * setting says, Shift+Del the other one.
  */
-function deleteItems(tr: ReturnType<typeof useT>, disabled: boolean) {
+export function deleteItems(tr: ReturnType<typeof useT>, disabled: boolean) {
   const auto = useEditor.getState().autoRipple;
   const close = { label: tr("timeline.deleteClose"), icon: "ripple" as const, danger: true, disabled, onSelect: () => useEditor.getState().deleteSelected(true) };
   const gap = { label: tr("timeline.deleteLeaveGap"), icon: "trash" as const, danger: true, disabled, onSelect: () => useEditor.getState().deleteSelected(false) };
@@ -431,6 +431,7 @@ function QuickTools({ hasSel }: { hasSel: boolean }) {
             // Toggles "fill the frame" (no black bars), centred at its normal size.
             c.fit = c.fit === "cover" ? null : "cover";
             c.transform.scale = 1;
+            c.transform.sx = c.transform.sy = undefined;
             c.transform.x = 0;
             c.transform.y = 0;
           })
@@ -583,7 +584,7 @@ function scrubFrom(e: React.PointerEvent, el: HTMLElement) {
   const edge = () => {
     raf = 0;
     if (!scroller) return;
-    const v = edgeSpeed(lastX, scroller.getBoundingClientRect(), isPhone() ? 72 : 64, scroller);
+    const v = edgeSpeed(lastX, scroller.getBoundingClientRect(), 64, scroller);
     if (v === 0) return;
     scroller.scrollLeft += v;
     at(Math.min(lastX, scroller.getBoundingClientRect().left + scroller.clientWidth - 2, window.innerWidth - 2));
@@ -712,7 +713,7 @@ function TrackRow({ track, zoom, width }: { track: Track; zoom: number; width: n
             e.preventDefault();
             e.stopPropagation();
             const s = useEditor.getState();
-            s.applyTemplate(tpl.build(s.project.settings, (k) => translate(useI18n.getState().locale, k)), time);
+            s.applyTemplate(buildTemplate(tpl, s.project.settings, (k) => translate(useI18n.getState().locale, k)), time);
             s.toast("success", tr("template.added", { name: tr(tpl.name) }));
             return;
           }
@@ -961,7 +962,7 @@ function Junctions({ track, zoom }: { track: Track; zoom: number }) {
 }
 
 /** Colour label row of the clip menu (applies to every selected clip). */
-function labelSwatches(clip: Clip, tr: ReturnType<typeof useT>): MenuSwatches {
+export function labelSwatches(clip: Clip, tr: ReturnType<typeof useT>): MenuSwatches {
   return {
     label: tr("ctx.label"),
     swatches: [null, ...CLIP_LABELS],
@@ -1193,7 +1194,7 @@ const ClipView = memo(function ClipView({ clip, track, zoom, height }: { clip: C
     const edge = () => {
       raf = 0;
       if (!scroller || !moved) return;
-      const v = edgeSpeed(lastX, scroller.getBoundingClientRect(), isPhone() ? 72 : 64, scroller);
+      const v = edgeSpeed(lastX, scroller.getBoundingClientRect(), 64, scroller);
       if (v === 0) return;
       const before = scroller.scrollLeft;
       scroller.scrollLeft += v;
@@ -1358,7 +1359,7 @@ function Filmstrip({ clip, media, width, height, zoom }: { clip: Clip; media: Me
   return <div className="filmstrip">{items}</div>;
 }
 
-function Waveform({ clip, media, width, compact }: { clip: Clip; media: MediaItem; width: number; compact: boolean }) {
+export function Waveform({ clip, media, width, compact }: { clip: Clip; media: MediaItem; width: number; compact: boolean }) {
   const peaks = useEditor((s) => s.waveforms[media.id]);
   const ref = useRef<HTMLCanvasElement>(null);
   const w = Math.min(Math.ceil(width), 8000);

@@ -43,6 +43,7 @@ export interface TemplateItem {
 }
 import { clamp, uid } from "../lib/util";
 import { cueClips } from "../lib/subtitles";
+import { fitTextWidth } from "../lib/clipsize";
 import type { FfmpegStatus } from "../lib/api";
 import { t } from "../i18n";
 
@@ -322,8 +323,16 @@ export interface EditorState {
   updateClip: (id: string | string[], patch: Partial<Clip> | ((c: Clip) => void), mergeKey?: string) => void;
   moveClip: (id: string, start: number, trackId: string, mergeKey?: string) => void;
   /** Moves several clips together (one undo step); see applyMove. */
-  moveClips: (ids: string[], dt: number, destTrackId: string | null, pointerTime: number) => void;
+  /** `gapless`: a track without gaps before the move has none after it either. */
+  moveClips: (ids: string[], dt: number, destTrackId: string | null, pointerTime: number, gapless?: string) => void;
   trimClip: (id: string, side: "left" | "right", time: number, mergeKey?: string) => void;
+  /**
+   * Touch trimming on the main track: the edge moves by `delta` s from where it is in
+   * `base`, and everything after the clip moves with its end (no gap, nothing blocked).
+   * With `push` (the other layers) the clip is trimmed in place and first grows into the
+   * free space; only then the clips behind it on its own track make room.
+   */
+  rippleTrim: (base: Project, id: string, side: "left" | "right", delta: number, mergeKey?: string, push?: boolean) => void;
   splitAt: (time?: number) => void;
   /**
    * Deletes the selection. With `ripple` (default: `autoRipple`) the hole closes:
@@ -388,6 +397,11 @@ export interface EditorState {
   // ui
   select: (ids: string[]) => void;
   setPlayhead: (t: number) => void;
+  /**
+   * Shows what was just added: the playhead goes to the start of the earliest of `ids`.
+   * `stay`: only when the playhead is not on one of them already.
+   */
+  goToClips: (ids: string[], stay?: boolean) => void;
   setPlaying: (p: boolean) => void;
   setZoom: (z: number) => void;
   setSnapping: (s: boolean) => void;
@@ -539,6 +553,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       id = clip.id;
     });
     set({ selected: id ? [id] : [] });
+    if (id) get().goToClips([id]);
     return id;
   },
 
@@ -548,7 +563,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       kind: "text",
       start: s.playhead,
       duration: 4,
-      text: { ...DEFAULT_TEXT, content: t("text.default"), ...style },
+      // A big style in a narrow frame starts small enough to be read whole.
+      text: fitTextWidth({ ...DEFAULT_TEXT, content: t("text.default"), ...style }, s.project.settings.width * 0.92),
       name: name ?? null,
     });
     s.commit((p) => {
@@ -561,6 +577,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       track.clips.push(clip);
     });
     set({ selected: [clip.id] });
+    get().goToClips([clip.id]);
   },
 
   addColorClip: (color) => {
@@ -577,6 +594,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       track.clips.push(clip);
     });
     set({ selected: [clip.id] });
+    get().goToClips([clip.id]);
   },
 
   addEffectLayer: ({ effect, filters, name }, at, trackId) => {
@@ -600,6 +618,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       track.clips.push(clip);
     });
     set({ selected: [clip.id] });
+    get().goToClips([clip.id]);
   },
 
   preview: null,
@@ -647,9 +666,19 @@ export const useEditor = create<EditorState>((set, get) => ({
       dest.clips.push(f.clip);
     }, mergeKey),
 
-  moveClips: (ids, dt, destTrackId, pointerTime) => {
+  moveClips: (ids, dt, destTrackId, pointerTime, gapless) => {
     const want = new Set(ids);
-    get().commit((p) => applyMove(p, want, dt, destTrackId, pointerTime));
+    get().commit((p) => {
+      const tr = p.tracks.find((t) => t.id === gapless);
+      const packed = !!tr && !gaps(tr);
+      applyMove(p, want, dt, destTrackId, pointerTime);
+      if (!tr || !packed) return;
+      let at = 0;
+      for (const c of [...tr.clips].sort((x, y) => x.start - y.start)) {
+        c.start = at;
+        at = clipEnd(c);
+      }
+    });
   },
 
   trimClip: (id, side, time, mergeKey) =>
@@ -682,6 +711,51 @@ export const useEditor = create<EditorState>((set, get) => ({
       }
       c.fadeIn = Math.min(c.fadeIn, c.duration);
       c.fadeOut = Math.min(c.fadeOut, c.duration - c.fadeIn);
+    }, mergeKey),
+
+  rippleTrim: (base, id, side, delta, mergeKey, push) =>
+    get().commit((p) => {
+      p.tracks = structuredClone(base.tracks);
+      const f = findClip(p, id);
+      if (!f || f.track.locked) return;
+      const c = f.clip;
+      const media = p.media.find((m) => m.id === c.mediaId);
+      const end0 = clipEnd(c);
+      const len0 = c.duration;
+      if (side === "right") {
+        c.duration = clamp(len0 + delta, MIN_CLIP, maxDurationFor(c, media));
+      } else {
+        // The clip keeps its place; its start moves inside the source.
+        const timed = c.kind === "media" && !!media && media.kind !== "image";
+        const lo = !timed ? -Infinity : c.loop ? -Infinity : localAt(c, 0);
+        const d = clamp(delta, lo, len0 - MIN_CLIP);
+        c.duration = len0 - d;
+        if (c.posKeys?.length) c.posKeys = c.posKeys.map((k) => ({ ...k, t: k.t - d }));
+        if (timed && c.loop) c.inPoint = (((c.inPoint + d * c.speed) % media!.duration) + media!.duration) % media!.duration;
+        else if (timed) c.inPoint = Math.max(0, srcAt(c, d));
+      }
+      c.fadeIn = Math.min(c.fadeIn, c.duration);
+      c.fadeOut = Math.min(c.fadeOut, c.duration - c.fadeIn);
+      const shift = c.duration - len0;
+      if (push) {
+        const own = f.track.clips.filter((x) => x.id !== id).sort((a, b) => a.start - b.start);
+        if (side === "left") c.start = Math.max(own.filter((x) => x.start < c.start - 1e-6).reduce((m, x) => Math.max(m, clipEnd(x)), 0), c.start - shift);
+        let at = clipEnd(c);
+        for (const x of own) {
+          if (x.start < end0 - 1e-6) continue;
+          if (x.start >= at - 1e-6) break;
+          x.start = at;
+          at = clipEnd(x);
+        }
+        return;
+      }
+      for (const tr of p.tracks) {
+        if (tr.locked) continue;
+        const after = tr.clips.filter((x) => x.id !== id && x.start >= end0 - 1e-6);
+        // Like deleting: a layer with something inside the removed stretch stays put.
+        if (shift < 0 && tr.id !== f.track.id && tr.clips.some((x) => x.start < end0 - 1e-6 && clipEnd(x) > end0 + shift + 1e-6)) continue;
+        for (const x of after) x.start = Math.max(0, x.start + shift);
+      }
     }, mergeKey),
 
   splitAt: (time) => {
@@ -1017,6 +1091,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       }
     });
     if (ids.length) set({ selected: ids });
+    get().goToClips(ids);
   },
 
   clipboard: [],
@@ -1043,7 +1118,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }
   },
 
-  setEffect: (clipIds, effect) =>
+  setEffect: (clipIds, effect) => {
     get().commit((p) => {
       for (const tr of p.tracks) {
         if (tr.locked) continue;
@@ -1052,7 +1127,9 @@ export const useEditor = create<EditorState>((set, get) => ({
           c.effect = effect ? { ...effect, intensity: clamp(effect.intensity, 0, 1) } : null;
         }
       }
-    }, `effect-${clipIds.join(",")}`),
+    }, `effect-${clipIds.join(",")}`);
+    if (effect) get().goToClips(clipIds, true);
+  },
 
   joinClips: (ids) => {
     const s = get();
@@ -1109,13 +1186,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     return n;
   },
 
-  setFilters: (clipIds, filters) =>
+  setFilters: (clipIds, filters) => {
     get().commit((p) => {
       for (const tr of p.tracks) {
         if (tr.locked) continue;
         for (const c of tr.clips) if (clipIds.includes(c.id) && c.kind !== "text") c.filters = { ...filters };
       }
-    }),
+    });
+    get().goToClips(clipIds, true);
+  },
 
   copySelected: () => {
     const s = get();
@@ -1149,6 +1228,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       }
     });
     if (ids.length) set({ selected: ids });
+    get().goToClips(ids);
   },
 
   insertFreeze: (clipId, at, imageId, length) => {
@@ -1265,6 +1345,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       }
     });
     set({ selected: ids.slice(-1) });
+    get().goToClips(ids);
   },
 
   addTrack: (kind) =>
@@ -1301,6 +1382,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       }
     });
     if (ids.length) set({ selected: ids.slice(-1) });
+    get().goToClips(ids);
     return ids;
   },
 
@@ -1324,6 +1406,12 @@ export const useEditor = create<EditorState>((set, get) => ({
 
   select: (ids) => set({ selected: ids }),
   setPlayhead: (time) => set({ playhead: Math.max(0, time) }),
+  goToClips: (ids, stay = false) => {
+    const s = get();
+    const clips = s.project.tracks.flatMap((x) => x.clips).filter((c) => ids.includes(c.id));
+    if (!clips.length || (stay && clips.some((c) => s.playhead >= c.start && s.playhead < clipEnd(c)))) return;
+    set({ playhead: Math.min(...clips.map((c) => c.start)), playing: false, playUntil: null });
+  },
   setPlaying: (playing) => {
     const s = get();
     if (playing && s.playhead >= projectDuration(s.project) - 1e-3) set({ playhead: 0 });
@@ -1341,7 +1429,32 @@ export const useEditor = create<EditorState>((set, get) => ({
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
 }));
 
+/** Whether a track starts late or has an empty stretch between its clips. */
+function gaps(t: Track): boolean {
+  let at = 0;
+  for (const c of [...t.clips].sort((x, y) => x.start - y.start)) {
+    if (c.start > at + 1e-3) return true;
+    at = clipEnd(c);
+  }
+  return false;
+}
+
 /** The clip the Inspector shows: the last one picked (also with several selected). */
+/**
+ * The track the edit is built on: the video track with the most footage (the
+ * lowest one when level). Overlays, stickers and backgrounds sit on the others.
+ */
+export function mainTrack(p: Project): Track | undefined {
+  let best: Track | undefined;
+  let most = -1;
+  for (const tr of p.tracks) {
+    if (tr.kind !== "video") continue;
+    const len = tr.clips.reduce((n, c) => n + (c.kind === "media" && !c.loop ? c.duration : 0), 0);
+    if (len >= most) (best = tr), (most = len);
+  }
+  return best;
+}
+
 export const primaryClip = (s: EditorState): Clip | null => {
   const id = s.selected[s.selected.length - 1];
   if (!id) return null;

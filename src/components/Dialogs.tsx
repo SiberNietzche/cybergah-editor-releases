@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { CheckUpdatesButton } from "./Updates";
 import { useConfirm } from "../lib/confirm";
 import { useEditor } from "../store/editor";
-import { useT, type MessageKey } from "../i18n";
+import { useI18n, useT, type MessageKey } from "../i18n";
+import { PRIVACY_DATE, PRIVACY_PHONE } from "../guide/privacy-phone";
+import { isAndroid } from "../lib/phone";
 import { Modal, Segmented } from "./ui";
 import { newProject } from "../lib/actions";
 import { Icon } from "./Icon";
 import { SocialLinks } from "./Social";
 
-const ASPECTS: { id: string; key: MessageKey; w: number; h: number }[] = [
+export const ASPECTS: { id: string; key: MessageKey; w: number; h: number }[] = [
   { id: "16:9", key: "aspect.landscape", w: 1920, h: 1080 },
   { id: "9:16", key: "aspect.portrait", w: 1080, h: 1920 },
   { id: "1:1", key: "aspect.square", w: 1080, h: 1080 },
@@ -153,7 +155,16 @@ export function ShortcutsDialog() {
 
 export function AboutDialog() {
   const tr = useT();
+  const locale = useI18n((s) => s.locale);
+  /** Phone: the legal texts open inside the dialog (Google Play asks for them in the app). */
+  const [legal, setLegal] = useState<"privacy" | "licenses" | null>(null);
   const ffmpeg = useEditor((s) => s.ffmpeg);
+  if (legal)
+    return (
+      <Modal title={legal === "privacy" ? PRIVACY_PHONE[locale].title : tr("about.licenses")} onClose={() => setLegal(null)}>
+        <LegalText what={legal} />
+      </Modal>
+    );
   return (
     <Modal title={tr("menu.about")} onClose={() => useEditor.getState().openDialog(null)}>
       <div className="about">
@@ -164,9 +175,39 @@ export function AboutDialog() {
         <p>{tr("about.text")}</p>
         <SocialLinks />
         <p className="muted">{tr("about.license")}</p>
+        {isAndroid && (
+          <div className="about-legal">
+            <button type="button" className="btn" onClick={() => setLegal("privacy")}>
+              {PRIVACY_PHONE[locale].title}
+            </button>
+            <button type="button" className="btn" onClick={() => setLegal("licenses")}>
+              {tr("about.licenses")}
+            </button>
+          </div>
+        )}
         <p className="muted small">{ffmpeg?.version ?? tr("ffmpeg.missing")}</p>
       </div>
     </Modal>
+  );
+}
+
+function LegalText({ what }: { what: "privacy" | "licenses" }) {
+  const locale = useI18n((s) => s.locale);
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (what !== "licenses") return;
+    let live = true;
+    void Promise.all(["licenses", "gpl-3.0"].map((f) => fetch(`/legal/${f}.txt`).then((r) => r.text()))).then((t) => live && setText(t.join("\n\n")));
+    return () => {
+      live = false;
+    };
+  }, [what]);
+  if (what === "licenses") return <pre className="legal">{text}</pre>;
+  return (
+    <div className="legal">
+      <p className="muted small">{PRIVACY_DATE}</p>
+      {PRIVACY_PHONE[locale].body.map((l) => (l.startsWith("## ") ? <h4 key={l}>{l.slice(3)}</h4> : <p key={l}>{l}</p>))}
+    </div>
   );
 }
 

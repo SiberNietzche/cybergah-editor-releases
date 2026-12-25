@@ -543,11 +543,23 @@ pub struct Transform {
     pub rotation: f64,
     #[serde(default = "one")]
     pub opacity: f64,
+    /// Stretch per axis, on top of `scale`.
+    #[serde(default = "one")]
+    pub sx: f64,
+    #[serde(default = "one")]
+    pub sy: f64,
+}
+
+impl Transform {
+    /// Total horizontal and vertical scale.
+    pub fn axes(&self) -> (f64, f64) {
+        ((self.scale * self.sx).max(0.01), (self.scale * self.sy).max(0.01))
+    }
 }
 
 impl Default for Transform {
     fn default() -> Self {
-        Self { x: 0.0, y: 0.0, scale: 1.0, rotation: 0.0, opacity: 1.0 }
+        Self { x: 0.0, y: 0.0, scale: 1.0, rotation: 0.0, opacity: 1.0, sx: 1.0, sy: 1.0 }
     }
 }
 

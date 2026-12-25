@@ -4,6 +4,7 @@ import { useEditor } from "../store/editor";
 import { useT, type MessageKey } from "../i18n";
 import { useContextMenu } from "./ContextMenu";
 import { Modal, Segmented, Slider } from "./ui";
+import { isAndroid } from "../lib/phone";
 import { Icon } from "./Icon";
 import { api, downloadModel, errorMessage, type SeparateEngine, type SeparateEnv } from "../lib/api";
 import {
@@ -23,7 +24,7 @@ import {
 import { shortTime } from "../lib/util";
 
 type Dialog = null | "silence" | "scenes" | "separate";
-const useSmart = create<{ dialog: Dialog; busy: boolean; set: (p: Partial<{ dialog: Dialog; busy: boolean }>) => void }>((set) => ({
+export const useSmart = create<{ dialog: Dialog; busy: boolean; set: (p: Partial<{ dialog: Dialog; busy: boolean }>) => void }>((set) => ({
   dialog: null,
   busy: false,
   set: (p) => set(p),
@@ -272,10 +273,10 @@ function SeparateDialog() {
           { value: "both", label: tr("smart.sepKeepBoth") },
         ]}
       />
-      <p className="smart-result">
+      {!isAndroid && <p className="smart-result">
         <Icon name={env === undefined ? "info" : ready ? "sparkle" : "export"} size={15} />
         {env === undefined ? tr("smart.sepChecking") : ready ? tr("smart.sepReady") : tr("smart.sepWillDownload", { mb: env?.downloadMb ?? 64 })}
-      </p>
+      </p>}
       {stage && (
         <div className="subs-progress" role="status">
           <div className="bar">
@@ -291,10 +292,11 @@ function SeparateDialog() {
         <button type="button" className="btn" disabled={running} title={tr("smart.sepBasicHint")} onClick={() => void run("basic")}>
           {tr("smart.sepRunBasic")}
         </button>
-        <button type="button" className="btn primary" disabled={running || env === undefined} onClick={() => void run("auto")}>
+        {/* The AI model does not run on Android yet; the quick method does. */}
+        {!isAndroid && <button type="button" className="btn primary" disabled={running || env === undefined} onClick={() => void run("auto")}>
           <Icon name="music" size={15} />
           {tr("smart.sepRun")}
-        </button>
+        </button>}
       </div>
     </Modal>
   );

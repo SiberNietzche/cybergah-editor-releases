@@ -20,6 +20,7 @@ import {
   type Clip,
   type ShapeKind,
 } from "../types/project";
+import { clipSize, setClipBox, shapeOnly, stretchX, stretchY } from "../lib/clipsize";
 import { LAYOUTS, applyLayout, type Layout } from "../lib/smarttools";
 import { runAutoColor } from "./SmartTools";
 import { RAMP_PRESETS, applyRampPreset, durationForSpan, srcSpan, type RampPreset } from "../engine/speed";
@@ -37,7 +38,12 @@ const KIND_LABEL = {
 } as const satisfies Record<string, MessageKey>;
 
 
-export function Inspector() {
+/** Sections of the inspector; the phone layout opens a few at a time. */
+export type InspectorPart =
+  | "text" | "color" | "timing" | "ramp" | "transition" | "anim" | "textAnim" | "effect" | "audio" | "transform"
+  | "keys" | "zoom" | "fit" | "layout" | "crop" | "mask" | "shape" | "filters" | "ctool";
+
+export function Inspector({ only }: { only?: InspectorPart[] } = {}) {
   const tr = useT();
   const clip = useEditor(primaryClip);
   const many = useEditor((s) => s.selected.length);
@@ -58,12 +64,22 @@ export function Inspector() {
     );
   }
 
+  const show = (part: InspectorPart) => !only || only.includes(part);
   const up = (fn: (c: Clip) => void, key: string) => useEditor.getState().updateClip(editTargets(clip), fn, `${key}-${clip.id}`);
   const visual = !(clip.kind === "media" && media?.kind === "audio");
   const hasAudio = clip.kind === "media" && !!media?.hasAudio;
   const isTimed = clip.kind === "media" && media?.kind !== "image";
   const sec = tr("common.seconds");
   const kind: keyof typeof KIND_LABEL = clip.kind === "media" ? (media?.kind ?? "video") : clip.kind;
+
+  const speedSlider = isTimed && (
+    <Slider label={tr("inspector.speed")} value={clip.speed} min={0.25} max={4} step={0.05} defaultValue={1} unit="×" onChange={(v) => up((c) => {
+      // Keep the same source span: changing speed changes timeline duration.
+      const span = srcSpan(c);
+      c.speed = v;
+      c.duration = durationForSpan(c, span);
+    }, "speed")} format={(v) => v.toFixed(2)} />
+  );
 
   return (
     <aside className="inspector">
@@ -84,7 +100,7 @@ export function Inspector() {
         </div>
       )}
       <div className="inspector-scroll">
-        {clip.kind === "text" && clip.text && (
+        {show("text") && clip.kind === "text" && clip.text && (
           <Section title={tr("text.content")}>
             <textarea
               className="text-input"
@@ -183,7 +199,7 @@ export function Inspector() {
           </Section>
         )}
 
-        {clip.kind === "color" && (
+        {show("color") && clip.kind === "color" && (
           <Section title={tr("inspector.color")}>
             <div className="field row">
               <label>{tr("inspector.color")}</label>
@@ -193,12 +209,14 @@ export function Inspector() {
           </Section>
         )}
 
+        {show("timing") && (
         <Section title={tr("inspector.timing")}>
-          <Slider label={tr("inspector.start")} value={clip.start} min={0} max={Math.max(60, clip.start * 2)} step={1 / fps} unit={sec} onChange={(v) => {
+          {/* The phone's panel starts with the speed; clips are moved on the timeline. */}
+          {only ? speedSlider : <Slider label={tr("inspector.start")} value={clip.start} min={0} max={Math.max(60, clip.start * 2)} step={1 / fps} unit={sec} onChange={(v) => {
             const st = useEditor.getState();
             const track = st.project.tracks.find((t) => t.clips.some((c) => c.id === clip.id));
             if (track) st.moveClip(clip.id, v, track.id, `start-${clip.id}`);
-          }} format={(v) => v.toFixed(2)} />
+          }} format={(v) => v.toFixed(2)} />}
           <Slider label={tr("inspector.duration")} value={clip.duration} min={1 / fps} max={Math.max(30, clip.duration * 2)} maxInput={3600} step={1 / fps} unit={sec} onChange={(v) => up((c) => void (c.duration = v), "dur")} format={(v) => v.toFixed(2)} />
           {!isTimed && (
             // Stills (photos, text, colour): one click to a common length.
@@ -210,29 +228,23 @@ export function Inspector() {
               ))}
             </div>
           )}
-          {isTimed && (
-            <Slider label={tr("inspector.speed")} value={clip.speed} min={0.25} max={4} step={0.05} defaultValue={1} unit="×" onChange={(v) => up((c) => {
-              // Keep the same source span: changing speed changes timeline duration.
-              const span = srcSpan(c);
-              c.speed = v;
-              c.duration = durationForSpan(c, span);
-            }, "speed")} format={(v) => v.toFixed(2)} />
-          )}
+          {!only && speedSlider}
           <Slider label={tr("inspector.fadeIn")} value={clip.fadeIn} min={0} max={Math.max(0.05, clip.duration)} step={0.05} defaultValue={0} unit={sec} onChange={(v) => up((c) => void (c.fadeIn = v), "fin")} format={(v) => v.toFixed(2)} />
           <Slider label={tr("inspector.fadeOut")} value={clip.fadeOut} min={0} max={Math.max(0.05, clip.duration)} step={0.05} defaultValue={0} unit={sec} onChange={(v) => up((c) => void (c.fadeOut = v), "fout")} format={(v) => v.toFixed(2)} />
         </Section>
+        )}
 
-        {isTimed && !clip.loop && <RampSection clip={clip} />}
+        {show("ramp") && isTimed && !clip.loop && <RampSection clip={clip} />}
 
-        {clip.kind !== "effect" && <TransitionSection clip={clip} />}
+        {show("transition") && clip.kind !== "effect" && <TransitionSection clip={clip} />}
 
-        {visual && clip.kind !== "effect" && <AnimSection clip={clip} up={up} />}
+        {show("anim") && visual && clip.kind !== "effect" && <AnimSection clip={clip} up={up} />}
 
-        {clip.kind === "text" && <TextAnimSection clip={clip} up={up} />}
+        {show("textAnim") && clip.kind === "text" && <TextAnimSection clip={clip} up={up} />}
 
-        {visual && <EffectSection clip={clip} />}
+        {show("effect") && visual && <EffectSection clip={clip} />}
 
-        {hasAudio && (
+        {show("audio") && hasAudio && (
           <Section title={tr("inspector.audio")}>
             <Slider label={tr("inspector.volume")} value={clip.volume} min={0} max={2} step={0.01} defaultValue={1} onChange={(v) => up((c) => void (c.volume = v), "vol")} format={(v) => `${Math.round(v * 100)}%`} />
             <div className="field row" title={tr("inspector.denoiseHint")}>
@@ -247,7 +259,7 @@ export function Inspector() {
           </Section>
         )}
 
-        {visual && clip.kind !== "effect" && (
+        {show("transform") && visual && clip.kind !== "effect" && (
           <Section
             title={tr("inspector.transform")}
             action={
@@ -264,11 +276,11 @@ export function Inspector() {
           </Section>
         )}
 
-        {visual && clip.kind !== "effect" && <KeyframeSection clip={clip} />}
+        {show("keys") && visual && clip.kind !== "effect" && <KeyframeSection clip={clip} />}
 
-        {visual && clip.kind !== "effect" && <ZoomSection clip={clip} />}
+        {show("zoom") && visual && clip.kind !== "effect" && <ZoomSection clip={clip} />}
 
-        {clip.kind === "media" && visual && (
+        {show("fit") && clip.kind === "media" && visual && (
           <Section title={tr("fit.title")}>
             <div className="fit-grid" role="radiogroup" aria-label={tr("fit.title")}>
               {FIT_MODES.map((m) => (
@@ -312,7 +324,7 @@ export function Inspector() {
           </Section>
         )}
 
-        {clip.kind === "media" && visual && (
+        {show("layout") && clip.kind === "media" && visual && (
           <Section title={tr("inspector.layout")}>
             <div className="layout-grid">
               {LAYOUTS.map((l) => (
@@ -324,7 +336,7 @@ export function Inspector() {
           </Section>
         )}
 
-        {clip.kind === "media" && visual && (
+        {show("crop") && clip.kind === "media" && visual && (
           <Section
             title={tr("inspector.crop")}
             action={
@@ -349,7 +361,7 @@ export function Inspector() {
           </Section>
         )}
 
-        {(clip.kind === "media" || clip.kind === "color" || clip.kind === "effect") && visual && (
+        {show("mask") && (clip.kind === "media" || clip.kind === "color" || clip.kind === "effect") && visual && (
           <Section title={tr("inspector.mask")}>
             <label className="ae-toggle">
               <input type="checkbox" checked={!!clip.mask} onChange={(e) => up((c) => void (c.mask = e.target.checked ? { ...DEFAULT_MASK } : null), "mask")} />
@@ -393,7 +405,7 @@ export function Inspector() {
           </Section>
         )}
 
-        {clip.kind === "text" && clip.text?.shape && (
+        {show("shape") && clip.kind === "text" && clip.text?.shape && (
           <Section title={tr("inspector.shape")}>
             <div className="field">
               <select value={clip.text.shape.kind} onChange={(e) => up((c) => void (c.text!.shape = { ...c.text!.shape!, kind: e.target.value as ShapeKind }), "shk")}>
@@ -415,16 +427,26 @@ export function Inspector() {
           </Section>
         )}
 
-        {visual && clip.kind !== "text" && (
+        {show("filters") && visual && clip.kind === "text" && (
+          <Section title={tr("inspector.filters")}>
+            <OpacitySlider clip={clip} />
+          </Section>
+        )}
+
+        {(show("filters") || show("ctool")) && visual && clip.kind !== "text" && (
           <>
-            <Section
+            {show("filters") && <Section
               title={tr("inspector.filters")}
               action={
-                <button type="button" className="link-btn" onClick={() => up((c) => void (c.filters = { ...DEFAULT_FILTERS }), "freset")}>
+                <button type="button" className="link-btn" onClick={() => up((c) => {
+                  c.filters = { ...DEFAULT_FILTERS };
+                  if (!c.posKeys?.length) c.transform.opacity = 1;
+                }, "freset")}>
                   {tr("inspector.reset")}
                 </button>
               }
             >
+              <OpacitySlider clip={clip} />
               <Slider label={tr("inspector.brightness")} value={clip.filters.brightness} min={0} max={2} defaultValue={1} onChange={(v) => up((c) => void (c.filters.brightness = v), "br")} format={pct} />
               <Slider label={tr("inspector.contrast")} value={clip.filters.contrast} min={0} max={2} defaultValue={1} onChange={(v) => up((c) => void (c.filters.contrast = v), "ct")} format={pct} />
               <Slider label={tr("inspector.saturation")} value={clip.filters.saturation} min={0} max={3} defaultValue={1} onChange={(v) => up((c) => void (c.filters.saturation = v), "sat")} format={pct} />
@@ -449,8 +471,8 @@ export function Inspector() {
                   </button>
                 ))}
               </div>
-            </Section>
-            <Section
+            </Section>}
+            {show("ctool") && <Section
               title={tr("ctool.title")}
               action={
                 <button
@@ -485,7 +507,7 @@ export function Inspector() {
               {(clip.filters.keyMode ?? 0) > 0 && (
                 <Slider label={tr("ctool.keyStrength")} value={clip.filters.keyStrength ?? 0.5} min={0} max={1} defaultValue={0.5} onChange={(v) => up((c) => void (c.filters = { ...c.filters, keyStrength: v }), "cks")} format={pct} />
               )}
-            </Section>
+            </Section>}
           </>
         )}
       </div>
@@ -782,21 +804,79 @@ function KeyedSliders({ clip, up }: { clip: Clip; up: (fn: (c: Clip) => void, ke
   const keyed = !!clip.posKeys?.length;
   const now = clipKeyed(clip, local);
   const mark = keyed ? " ◆" : "";
-  const set = (patch: Partial<{ s: number; r: number; o: number }>, key: string) => {
+  const set = (patch: Partial<{ s: number; r: number }>, key: string) => {
     if (keyed) useEditor.getState().updateClip(clip.id, (c) => setClipKeyed(c, local, patch), `${key}-${clip.id}`);
     else
       up((c) => {
         if (patch.s !== undefined) c.transform.scale = patch.s;
         if (patch.r !== undefined) c.transform.rotation = patch.r;
-        if (patch.o !== undefined) c.transform.opacity = patch.o;
       }, key);
   };
   return (
     <>
       <Slider label={`${tr("inspector.scale")}${mark}`} value={now.s} min={0.02} max={10} step={0.005} defaultValue={1} onChange={(v) => set({ s: v }, "scale")} format={(v) => `${Math.round(v * 100)}%`} />
       <Slider label={`${tr("inspector.rotation")}${mark}`} value={now.r} min={-720} max={720} step={1} defaultValue={0} unit="°" onChange={(v) => set({ r: v }, "rot")} format={(v) => String(Math.round(v))} />
-      <Slider label={`${tr("inspector.opacity")}${mark}`} value={now.o} min={0} max={1} step={0.01} defaultValue={1} onChange={(v) => set({ o: v }, "op")} format={(v) => `${Math.round(v * 100)}%`} />
+      <StretchFields clip={clip} up={up} />
+      <OpacitySlider clip={clip} />
     </>
+  );
+}
+
+/** Width and height on their own, and "fill the screen". */
+function StretchFields({ clip, up }: { clip: Clip; up: (fn: (c: Clip) => void, key: string) => void }) {
+  const tr = useT();
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const fill = () => {
+    const { project, playhead } = useEditor.getState();
+    const { width: W, height: H } = project.settings;
+    up((c) => {
+      // Text covers the width in its own proportions; stretched letters are hard to read.
+      const base = clipSize(c, project.media.find((m) => m.id === c.mediaId), project.settings);
+      const letters = c.kind === "text" && !shapeOnly(c);
+      const s = letters ? Math.min(10, W / Math.max(1, base.w), H / Math.max(1, base.h)) : 1;
+      c.transform.sx = c.transform.sy = undefined;
+      setClipKeyed(c, Math.min(c.duration, Math.max(0, playhead - c.start)), { x: 0, y: 0, r: 0, s: Math.round(s * 1000) / 1000 });
+      if (!letters) setClipBox(c, base, 1, W, H);
+    }, "fillscreen");
+  };
+  return (
+    <>
+      {!shapeOnly(clip) && (
+        <>
+          <Slider label={tr("inspector.stretchX")} value={stretchX(clip.transform)} min={0.05} max={5} step={0.01} defaultValue={1} onChange={(v) => up((c) => void (c.transform.sx = v), "sx")} format={pct} />
+          <Slider label={tr("inspector.stretchY")} value={stretchY(clip.transform)} min={0.05} max={5} step={0.01} defaultValue={1} onChange={(v) => up((c) => void (c.transform.sy = v), "sy")} format={pct} />
+        </>
+      )}
+      <button type="button" className="btn wide fill-screen" onClick={fill}>
+        <Icon name="fullscreen" size={15} /> {tr("inspector.fillScreen")}
+      </button>
+    </>
+  );
+}
+
+/** Opacity of every selected layer, whatever its kind (keyframed layers: the key at the playhead). */
+function OpacitySlider({ clip }: { clip: Clip }) {
+  const tr = useT();
+  const local = useEditor((s) => s.playhead) - clip.start;
+  const set = (v: number) => {
+    const { project, selected, playhead, updateClip } = useEditor.getState();
+    const sound = (c: Clip) => c.kind === "media" && project.media.find((m) => m.id === c.mediaId)?.kind === "audio";
+    const ids = selected.includes(clip.id)
+      ? project.tracks.filter((t) => t.kind !== "audio" && !t.locked).flatMap((t) => t.clips).filter((c) => selected.includes(c.id) && !sound(c)).map((c) => c.id)
+      : [clip.id];
+    updateClip(ids, (c) => setClipKeyed(c, Math.min(c.duration, Math.max(0, playhead - c.start)), { o: v }), `op-${clip.id}`);
+  };
+  return (
+    <Slider
+      label={`${tr("inspector.opacity")}${clip.posKeys?.length ? " ◆" : ""}`}
+      value={clipKeyed(clip, local).o}
+      min={0}
+      max={1}
+      step={0.01}
+      defaultValue={1}
+      onChange={set}
+      format={(v) => `${Math.round(v * 100)}%`}
+    />
   );
 }
 

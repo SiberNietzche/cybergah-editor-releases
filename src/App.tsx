@@ -24,7 +24,7 @@ import { RelinkDialog } from "./components/RelinkDialog";
 import { openProjectPath } from "./lib/actions";
 import { clipPos, projectDuration, setClipPos } from "./types/project";
 import { usePhone } from "./lib/phone";
-import { PhoneDock } from "./components/PhoneDock";
+import { MobileApp } from "./components/mobile/MobileApp";
 
 export default function App() {
   const tr = useT();
@@ -139,19 +139,11 @@ export default function App() {
 
   return (
     <div className={phone ? "app phone" : "app"} style={phone ? undefined : { gridTemplateRows: `62px 1fr 12px ${timelineH}px 30px` }}>
-      <TopBar />
       {phone ? (
-        <>
-          <main className="workspace">
-            <Preview />
-          </main>
-          <div ref={timelineRef} className="timeline-wrap">
-            <Timeline />
-          </div>
-          <PhoneDock />
-        </>
+        <MobileApp />
       ) : (
         <>
+          <TopBar />
           <main className="workspace">
             <LeftPanel />
             <Preview />

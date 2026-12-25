@@ -2,7 +2,8 @@
 // entry transitions, sized relative to the project so it works for landscape,
 // portrait and square canvases. Copy is localized when the template is applied.
 import type { MessageKey } from "./i18n";
-import type { ProjectSettings } from "./types/project";
+import { DEFAULT_TEXT, type ProjectSettings } from "./types/project";
+import { fitTextWidth, textExtent } from "./lib/clipsize";
 import type { TemplateItem } from "./store/editor";
 
 export type TemplateCategory = "intro" | "social" | "info" | "family" | "business" | "education";
@@ -15,6 +16,39 @@ export interface TemplateDef {
   /** Accent used for the card and the template's colour layers. */
   accent: string;
   build: (s: ProjectSettings, t: (k: MessageKey) => string) => TemplateItem[];
+}
+
+/**
+ * A template's layers for this frame. The designs are drawn for a landscape
+ * picture: in a narrower one a wide text is made smaller and moved inside, so
+ * that no letter is cut off at the edge.
+ */
+export function buildTemplate(def: TemplateDef, s: ProjectSettings, t: (k: MessageKey) => string): TemplateItem[] {
+  const edge = Math.min(s.width, s.height) * 0.045;
+  const near = 60 * unit(s);
+  const items = def.build(s, t);
+  /** Left-aligned rows that had to move; the rows that belong to them move along. */
+  const moved: number[] = [];
+  const out = items.map((it) => {
+    if (it.kind !== "text" || !it.text) return it;
+    const k = it.transform?.scale ?? 1;
+    const text = fitTextWidth({ ...DEFAULT_TEXT, ...it.text }, (s.width - edge * 2) / k);
+    const box = textExtent(text);
+    const keep = (v: number, size: number, frame: number) => {
+      const room = Math.max(0, frame / 2 - edge - (size * k) / 2);
+      return Math.min(room, Math.max(-room, v));
+    };
+    const x0 = it.transform?.x ?? 0;
+    const x = keep(x0, box.w, s.width);
+    if (text.align === "left" && x > x0 + 0.5) moved.push(x0);
+    return { ...it, text, transform: { ...it.transform, x, y: keep(it.transform?.y ?? 0, box.h, s.height) } };
+  });
+  return out.map((it, i) => {
+    const x0 = items[i].transform?.x ?? 0;
+    if (it.kind !== "text" || it.text?.align !== "left" || !moved.some((m) => Math.abs(m - x0) <= near)) return it;
+    const w = textExtent({ ...DEFAULT_TEXT, ...it.text }).w * (it.transform?.scale ?? 1);
+    return { ...it, transform: { ...it.transform, x: -s.width / 2 + edge + w / 2 } };
+  });
 }
 
 const unit = (s: ProjectSettings) => Math.min(s.width, s.height) / 1080;
@@ -159,7 +193,7 @@ export const TEMPLATES: TemplateDef[] = [
       const x = -s.width * 0.18;
       const y = s.height * 0.32;
       return [
-        { track: "text", lane: 0, kind: "text", start: 0, duration: 5, text: { content: t("tpl.text.breaking"), fontSize: 46 * u, bold: true, background: "#e53935f2", align: "left", shadow: false }, transform: { x: x - 40 * u, y: y - 64 * u }, transition: { type: "wipe-left", duration: 0.35 }, effect: { type: "pulse", intensity: 0.4 }, fadeOut: 0.3 },
+        { track: "text", lane: 0, kind: "text", start: 0, duration: 5, text: { content: t("tpl.text.breaking"), fontSize: 46 * u, bold: true, background: "#e53935f2", align: "left", shadow: false }, transform: { x: x - 40 * u, y: y - 78 * u }, transition: { type: "wipe-left", duration: 0.35 }, effect: { type: "pulse", intensity: 0.4 }, fadeOut: 0.3 },
         { track: "text", lane: 1, kind: "text", start: 0.2, duration: 4.8, text: { content: t("tpl.text.breakingLine"), fontSize: 56 * u, bold: true, background: "#0d1117ee", align: "left", shadow: false }, transform: { x, y }, transition: { type: "slide-right", duration: 0.45 }, fadeOut: 0.3 },
       ];
     },

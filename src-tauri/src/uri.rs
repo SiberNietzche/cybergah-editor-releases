@@ -100,6 +100,9 @@ fn sniff(head: &[u8]) -> &'static str {
     let at = |i: usize, s: &[u8]| head.len() >= i + s.len() && &head[i..i + s.len()] == s;
     if at(4, b"ftypqt") {
         "mov"
+    } else if at(4, b"ftyp") && head.get(8..12).is_some_and(|b| [b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"avif"].iter().any(|h| b == h.as_slice())) {
+        // Not a video: named for what it is, so the app can say it isn't supported.
+        "heic"
     } else if at(4, b"ftyp") {
         "mp4"
     } else if at(0, &[0x1A, 0x45, 0xDF, 0xA3]) {

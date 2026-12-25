@@ -204,7 +204,8 @@ function MediaTab() {
           onClick={() => {
             // Appends every shown picture/video to the timeline, one after another.
             const s = useEditor.getState();
-            for (const m of shown) if (m.kind !== "audio") s.addMediaClip(m.id);
+            const ids = shown.filter((m) => m.kind !== "audio").map((m) => s.addMediaClip(m.id));
+            s.goToClips(ids.filter((x): x is string => !!x));
             s.toast("success", tr("media.addedAll", { count: shown.filter((m) => m.kind !== "audio").length }));
           }}
         >

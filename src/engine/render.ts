@@ -1,6 +1,7 @@
 import type { Clip, Filters, Mask, MediaItem, Project, Shape } from "../types/project";
 import { clipEnd, fitSize, maskActive, zoomFactor } from "../types/project";
 import { applyRevealClip, centerTransitions, computeTails, exitState, tailAlpha, tailMotion, tailShade, transitionState } from "./transitions";
+import { stretchX, stretchY } from "../lib/clipsize";
 import { drawFx, effectState, type EffectState } from "./effects";
 import { keyRow, keySpec, toneActive, toneTables } from "./colortools";
 import { motionAt, NO_MOTION, type MotionState } from "./motion";
@@ -281,13 +282,13 @@ export function drawText(ctx: CanvasRenderingContext2D, clip: Clip, canvasW: num
       bw = Math.max(bw, st.shape.w * k);
       bh = Math.max(bh, st.shape.h * k);
     }
-    const sh = marqueeShift(clip, anim.local, canvasW, canvasH, bw * tr.scale * m.sx, bh * tr.scale * m.sy);
+    const sh = marqueeShift(clip, anim.local, canvasW, canvasH, bw * tr.scale * stretchX(tr) * m.sx, bh * tr.scale * stretchY(tr) * m.sy);
     if (sh?.x !== undefined) cx = sh.x;
     if (sh?.y !== undefined) cy = sh.y;
   }
   ctx.translate(cx, cy);
   ctx.rotate(((tr.rotation + m.rot) * Math.PI) / 180);
-  ctx.scale(tr.scale * m.sx, tr.scale * m.sy);
+  ctx.scale(tr.scale * stretchX(tr) * m.sx, tr.scale * stretchY(tr) * m.sy);
   if (m.alpha < 1) ctx.globalAlpha *= m.alpha;
   if (st.shape) drawShape(ctx, st.shape, k, st.shadow);
   if (!st.content) {
@@ -577,14 +578,16 @@ export function renderFrame(ctx: CanvasRenderingContext2D, input: Project, t: nu
       const s = clip.transform.scale * tr.scale * fx.scale * ex.scale * zf;
       const media = clip.kind === "media" ? project.media.find((m) => m.id === clip.mediaId) : undefined;
       const crop = clip.kind === "media" && clip.crop && clip.crop.l + clip.crop.t + clip.crop.r + clip.crop.b > 1e-4 ? clip.crop : null;
-      let w = cw * s * mo.sx;
-      let h = ch * s * mo.sy;
+      const kx = s * stretchX(clip.transform) * mo.sx;
+      const ky = s * stretchY(clip.transform) * mo.sy;
+      let w = cw * kx;
+      let h = ch * ky;
       if (clip.kind === "media") {
         const kw = crop ? Math.max(0.05, 1 - crop.l - crop.r) : 1;
         const kh = crop ? Math.max(0.05, 1 - crop.t - crop.b) : 1;
         const box = fitSize(clip.fit, (media?.width ?? 0) * kw, (media?.height ?? 0) * kh, project.settings.width, project.settings.height);
-        w = box.w * k * s * mo.sx;
-        h = box.h * k * s * mo.sy;
+        w = box.w * k * kx;
+        h = box.h * k * ky;
       }
       zoomShift(w, h);
       let src: CanvasImageSource | null = null;

@@ -90,7 +90,7 @@ const tr: GuideSection[] = [
     img: ["preview"],
     body: [
       "Boşluk tuşu oynatır ve duraklatır. Başa / Sona, Geri / İleri düğmeleri, ← / → (bir kare), Shift+← / → (bir saniye) ve Home / End ile gezinebilirsiniz.",
-      "• Önizlemede bir katmanı (yazı, fotoğraf, video, çıkartma) sürükleyerek yerini değiştirin, köşelerinden tutarak büyütün.",
+      "• Önizlemede bir katmanı (yazı, fotoğraf, video, çıkartma) sürükleyerek yerini değiştirin, köşelerinden tutarak büyütün; kenar ortalarındaki tutamaçlarla yalnız enini ya da boyunu uzatın.",
       "• Shift basılıyken sürükleme ve ölçekleme daha hassastır. Alt ya da Shift ortaya yapışmayı kapatır.",
       "• Alt + ok tuşları seçili katmanı küçük adımlarla kaydırır.",
       "• Tam ekran düğmesi önizlemeyi büyütür; fareyi oynatınca alt kısımda oynatma kontrolleri belirir.",
@@ -105,7 +105,7 @@ const tr: GuideSection[] = [
     body: [
       "Bir klip seçtiğinizde sağ panelde o klibin türüne uygun bölümler görünür. Bir video klipte bölümler şunlardır: Zamanlama, Hız rampası, Geçiş, Animasyon, Efekt, Ses, Dönüştür, Anahtar kare animasyonu, Zoom hareketi, Kareye yerleştirme, Yerleşim, Kırp, Maske, Ayarlar ve Renk araçları.",
       "• Zamanlama: başlangıç, süre, hız, belirerek giriş ve kararak çıkış.",
-      "• Dönüştür: konum, ölçek (%1000'e kadar), döndürme ve opaklık.",
+      "• Dönüştür: konum, ölçek (%1000'e kadar), döndürme, genişlik, yükseklik, Ekranı kapla ve opaklık. Opaklık Ayarlar bölümünde de vardır ve seçili bütün katmanlara uygulanır.",
       "• Sıfırla düğmesi bir bölümü varsayılan değerlerine döndürür.",
       "## Kaydırıcılar ve sayı kutuları",
       "Kaydırıcıyı sürükleyebilir ya da yanındaki sayı kutusuna tıklayıp değeri klavyeyle yazabilirsiniz. Değer, kutuda gördüğünüz birimle okunur: yüzde gösteren bir kaydırıcıya 50 yazmak %50 demektir. Ses dengesi (pan) için Sol 30 ya da -30 yazabilirsiniz. Değer kaydırıcının sınırları içinde tutulur.",
@@ -272,7 +272,7 @@ const tr: GuideSection[] = [
       "Çıkartma sekmesinde şunlar bulunur:",
       "• Animasyonlu öğeler: yükselen kalpler, kalp patlaması, konfeti, pırıltı, patlama, ok, yukarı kaydır, abone ol butonu, yükleniyor, yazıyor balonu, çizilen daire / alt çizgi, onay işareti, geri sayım, kalp ve yıldız yağmuru, nabız halkaları. Seçili rengi kullanırlar, döngülüdürler ve arka planları şeffaftır.",
       "• Lottie animasyonu içe aktar (.json): LottieFiles gibi sitelerden indirdiğiniz animasyonları şeffaf çıkartmaya dönüştürür. İfade (expression) içeren dosyalar desteklenmez.",
-      "• Hareketli çıkartma paketleri (CYBERGAH, AMEDSPOR), emojiler, şekiller ve oklar ile YENİ, CANLI, İNDİRİM gibi etiketler.",
+      "• Hareketli çıkartma paketleri (CYBERGAH), emojiler, şekiller ve oklar ile YENİ, CANLI, İNDİRİM gibi etiketler.",
       "Çıkartmaya tıklayınca oynatma başlığına eklenir; bir kanala sürükleyerek de ekleyebilirsiniz. Hareketli çıkartmaların saydamlığı dışa aktarmada korunur. Klibi uzatırsanız döngülü çıkartmalar kendini tekrar eder.",
       "Renkler sekmesi düz renkli klipler ekler: arka plan, geçiş kartı ya da yazı zemini için kullanışlıdır.",
       "! Lottie dosyalarını yalnızca güvendiğiniz kaynaklardan indirin. Program bu dosyalardaki kodu çalıştırmaz, yalnızca çizimleri kullanır.",

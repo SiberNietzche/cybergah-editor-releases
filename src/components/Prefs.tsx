@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { Modal } from "./ui";
 import { Icon } from "./Icon";
 import { api, isTauri } from "../lib/api";
+import { isAndroid } from "../lib/phone";
 import { applyLoadedProject } from "../lib/actions";
 import type { Project } from "../types/project";
 import { CheckUpdatesButton } from "./Updates";
@@ -131,7 +132,8 @@ export function PrefsDialog() {
             <small>{tr("prefs.autosaveHint")}</small>
           </span>
         </label>
-        {(isTauri() || import.meta.env.DEV) && (
+        {/* On the phone the store updates the app. */}
+        {!isAndroid && (isTauri() || import.meta.env.DEV) && (
           <>
             <h3 className="panel-subtitle">{tr("update.title")}</h3>
             <label className="ae-toggle">

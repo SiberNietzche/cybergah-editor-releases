@@ -1,7 +1,8 @@
 ﻿import type { Clip, MediaItem, Project } from "../types/project";
 import { projectDuration } from "../types/project";
 import { fileUrl, isTauri } from "../lib/api";
-import { applyAudio, clipRangeGain, resumeAudio } from "./audio";
+import { applyAudio, clipRangeGain, graphLag, resumeAudio } from "./audio";
+import { isPhone } from "../lib/phone";
 import { useEditor } from "../store/editor";
 import { fadeAlpha, isActive, renderFrame } from "./render";
 import { centerTransitions, computeTails, soundClip } from "./transitions";
@@ -25,11 +26,64 @@ export function sourceTime(clip: Clip, media: MediaItem, t: number, maxT = Math.
   return Math.min(raw, maxT);
 }
 
+/**
+ * Phones: decoders start slowly and stall, and a rate change is audible. There
+ * the clock follows the media instead of the wall clock (see `follow`).
+ */
+const PHONE = isPhone();
+/** Largest frame copy (px wide): a phone screen shows no more than this. */
+const COPY_MAX = PHONE ? 1280 : 1920;
+/** A layer stalled this long stops the others until it is back (ms). */
+const STALL_MS = 250;
+/** After play() the reported time is not steady at first; drift is judged from here on (ms). */
+const SETTLE_MS = 450;
+/** Volume of a layer that plays unheard until its cut. */
+const QUIET = 0.0005;
+/** How long before a cut the next clip is already running, unseen (s). */
+const PREROLL = 0.9;
+/** Longest wait for a stalled layer before playing on without it (ms). */
+const HOLD_MAX_MS = 3000;
+
 /** Last copied frame of an element; `ready` once something was drawn into it. */
 interface Still {
   canvas: HTMLCanvasElement;
   time: number;
   ready?: boolean;
+}
+
+const LAG_KEY = "kurgu.startLag";
+
+function loadStartLag(): Record<string, number> {
+  const lag: Record<string, number> = { VIDEO: 0.3, AUDIO: 0.3 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAG_KEY) ?? "{}");
+    for (const k of Object.keys(lag)) if (saved[k] > 0 && saved[k] < 1) lag[k] = saved[k];
+  } catch {
+    // No storage or a damaged value: start from the defaults.
+  }
+  return lag;
+}
+
+function saveStartLag(lag: Record<string, number>) {
+  try {
+    localStorage.setItem(LAG_KEY, JSON.stringify(lag));
+  } catch {
+    // Not saved: it is learned again next time.
+  }
+}
+
+/** One playing element in the phone's playback (see `follow`). */
+interface PhoneLayer {
+  key: string;
+  el: HTMLMediaElement;
+  /** Source time it should be at now; `from`: where it waits before its cut (null once on screen). */
+  want: number;
+  from: number | null;
+  rate: number;
+  maxT: number;
+  active: boolean;
+  audible: boolean;
+  steady: boolean;
 }
 
 export class PreviewEngine {
@@ -52,6 +106,28 @@ export class PreviewEngine {
   /** Last user move of the playhead while paused (dragging = moved very recently). */
   private movedAt = 0;
   private lastPlayhead = -1;
+
+  // Phone playback (PHONE): every layer waits for the slowest, then one of them leads the clock.
+  /** All elements wait, positioned and paused, until each one can play. */
+  private held = false;
+  private heldAt = 0;
+  private noHoldBefore = 0;
+  /** The element the clock follows, and how far ahead of the clock it is (s). */
+  private lead: string | null = null;
+  private leadError = 0;
+  private leadStalled = false;
+  private stalledAt = new Map<string, number>();
+  /** Last restart of a layer that was far off, so it is not repeated at once. */
+  private seekedAt = new Map<string, number>();
+  /** Seconds from play() until an element really runs, learned on this phone and kept for the next session. */
+  private startLag = loadStartLag();
+  /** Where and when each element was started; `learned` once its lag has been measured. */
+  private started = new Map<string, { at: number; pos: number; learned: boolean }>();
+  /** After a hold: when to start each layer, so that all begin to run at the same moment. */
+  private due = new Map<string, number>();
+  /** How far ahead (s) to seek a layer that has to join while the others play; grows when it comes too late. */
+  private margin = new Map<string, number>();
+  private releasedAt = -1e9;
 
   /** The engine of the visible preview (for colour sampling). */
   static current: PreviewEngine | null = null;
@@ -88,6 +164,7 @@ export class PreviewEngine {
       if (s.playing !== prev.playing) {
         this.lastTick = performance.now();
         if (!s.playing) this.pauseAll();
+        else this.hold(this.lastTick, true);
         this.dirty = true;
       }
     });
@@ -131,8 +208,17 @@ export class PreviewEngine {
       // The engine keeps its own clock and publishes it ~30×/s: every store
       // update re-renders the timeline and panels, which made playback stutter
       // at high refresh rates. A playhead value we did not write is a user seek.
-      if (st.playhead !== this.written) this.clock = st.playhead;
-      const dt = Math.min(0.25, (now - this.lastTick) / 1000);
+      if (st.playhead !== this.written) {
+        // Playing on from the end of a jump: every layer has to seek first.
+        if (PHONE && Math.abs(st.playhead - this.clock) > 0.1) this.hold(now, true);
+        this.clock = st.playhead;
+      }
+      let dt = Math.min(0.25, (now - this.lastTick) / 1000);
+      if (PHONE) {
+        if (this.held || this.leadStalled) dt = 0;
+        // Never backwards: a lagging lead only slows the clock down.
+        else if (this.lead) dt = Math.max(0, dt + Math.max(-0.1, Math.min(0.1, this.leadError)) * Math.min(0.2, dt * 10));
+      }
       t = this.clock + dt;
       this.clock = t;
       const end = Math.min(projectDuration(project), st.playUntil ?? Infinity);
@@ -150,6 +236,9 @@ export class PreviewEngine {
     this.lastTick = now;
     if (!st.playing && st.playhead !== this.lastPlayhead) this.movedAt = now;
     this.lastPlayhead = st.playhead;
+    // The phone's timeline ends under the playhead: show the last frame there, not black.
+    const total = PHONE && !st.playing && t > 0 ? projectDuration(project) : 0;
+    if (total > 0 && t >= total - 1e-6) t = Math.max(0, total - 0.5 / (project.settings.fps || 30));
 
     this.syncMedia(project, t, st.playing, now);
     this.frameT = t;
@@ -233,8 +322,8 @@ export class PreviewEngine {
       this.stills.set(key, s);
     }
     if (mayNeedFix(path) && this.rememberFixed(key, el, path, s)) return;
-    // Native size, capped at the largest preview canvas (1920 wide).
-    const k = Math.min(1, 1920 / el.videoWidth);
+    // Native size, capped at the largest preview canvas.
+    const k = Math.min(1, COPY_MAX / el.videoWidth);
     const w = Math.max(1, Math.round(el.videoWidth * k));
     const h = Math.max(1, Math.round(el.videoHeight * k));
     if (s.canvas.width !== w || s.canvas.height !== h) {
@@ -323,10 +412,134 @@ export class PreviewEngine {
     return true;
   }
 
-  private element(key: string, media: MediaItem) {
+  /** Phones: stops every layer where it is until all of them can play. */
+  private hold(now: number, force = false) {
+    if (!PHONE || (!force && (this.held || now < this.noHoldBefore))) return;
+    this.held = true;
+    this.heldAt = now;
+    this.lead = null;
+    this.stalledAt.clear();
+    this.started.clear();
+    this.due.clear();
+    this.pauseAll();
+  }
+
+  /**
+   * Phone playback of one frame. While held, the layers are paused on the right
+   * frame; once all are ready each one is started early by its own start-up lag, so
+   * they begin to run together. While playing, the lead layer (sound first, music
+   * before clips: it runs on across cuts) is never touched and the clock follows it;
+   * the others are nudged toward the clock, and restarted only when far off.
+   */
+  private follow(layers: PhoneLayer[], now: number) {
+    const finished = (l: PhoneLayer) => l.want >= l.maxT && (l.el.ended || l.el.currentTime >= l.maxT - 0.05);
+    const ready = (el: HTMLMediaElement) => el.readyState >= 3 && !el.seeking;
+    const lag = (el: HTMLMediaElement) => this.startLag[el.tagName] ?? 0.3;
+    const todo = layers.filter((l) => !l.el.error && !finished(l));
+    const start = (l: PhoneLayer) => {
+      l.el.playbackRate = l.rate;
+      this.started.set(l.key, { at: now, pos: l.el.currentTime, learned: false });
+      this.margin.delete(l.key);
+      resumeAudio();
+      void l.el.play().catch(() => {});
+    };
+
+    if (this.held) {
+      let all = true;
+      const first = todo.filter((l) => l.active);
+      for (const l of first) {
+        if (!l.el.paused) l.el.pause();
+        if (!l.el.seeking && Math.abs(l.el.currentTime - l.want) > 0.05) l.el.currentTime = Math.max(0, l.want);
+        if (!ready(l.el)) all = false;
+      }
+      const late = now - this.heldAt > HOLD_MAX_MS;
+      if (!all && !late) return;
+      if (late) this.noHoldBefore = now + HOLD_MAX_MS;
+      this.held = false;
+      this.releasedAt = now;
+      const slowest = Math.max(0, ...first.map((l) => lag(l.el)));
+      for (const l of first) this.due.set(l.key, now + (slowest - lag(l.el)) * 1000);
+    }
+
+    // Who leads: the current lead while it lasts, unless a better one (sounding, sound-only) is running.
+    const able = todo.filter((l) => l.active && l.steady && !l.el.paused && ready(l.el) && Math.abs(l.el.currentTime - l.want) < 0.5);
+    const worth = (l: PhoneLayer) => (l.audible ? 2 : 0) + (l.el.tagName === "AUDIO" ? 1 : 0) + (l.key === this.lead ? 0.5 : 0);
+    const cur = todo.find((l) => l.key === this.lead && l.active && l.steady);
+    this.leadStalled = false;
+    if (cur && !ready(cur.el) && now >= this.noHoldBefore) this.leadStalled = true;
+    else this.lead = able.sort((a, b) => worth(b) - worth(a))[0]?.key ?? null;
+    // Just started: the clock waits until the lead really runs.
+    if (!this.lead && todo.some((l) => l.active) && now - this.releasedAt < 1200) this.leadStalled = true;
+
+    let stuck = false;
+    this.leadError = 0;
+    for (const l of todo) {
+      const { el, key, want, rate, maxT } = l;
+      if (l.active && !ready(el)) {
+        const since = this.stalledAt.get(key) ?? now;
+        this.stalledAt.set(key, since);
+        if (now - since > STALL_MS) stuck = true;
+      } else this.stalledAt.delete(key);
+
+      if (el.paused) {
+        const due = this.due.get(key);
+        if (due !== undefined) {
+          if (now < due) continue;
+          this.due.delete(key);
+          start(l);
+          continue;
+        }
+        if (el.seeking) continue;
+        // Joins while the others play: started when the clock is one start-up lag short of its position.
+        const at = want + lag(el) * rate;
+        const pos = el.currentTime;
+        if (l.from !== null && at < l.from) {
+          if (Math.abs(pos - l.from) > 0.05) el.currentTime = l.from;
+        } else if (at - pos > 0.08 || pos - at > rate) {
+          const m = Math.min(0.8, (this.margin.get(key) ?? 0.1) * 2);
+          this.margin.set(key, m);
+          el.currentTime = Math.max(0, Math.min(maxT, at + m * rate));
+        } else if (at >= pos - 0.008 && ready(el)) start(l);
+        continue;
+      }
+      if (el.seeking) continue;
+
+      const from = this.started.get(key);
+      const running = from ? now - from.at : 1e9;
+      const drift = el.currentTime - want;
+      if (from && !from.learned && running >= SETTLE_MS) {
+        // Measured before the first correction below, which would hide it.
+        from.learned = true;
+        const took = running / 1000 - (el.currentTime - from.pos) / rate;
+        if (took > 0 && took < 1) {
+          this.startLag[el.tagName] = lag(el) * 0.7 + took * 0.3;
+          saveStartLag(this.startLag);
+        }
+      }
+      if (key === this.lead) {
+        if (from && running < 1000 && el.currentTime <= from.pos + 0.004) this.leadStalled = true;
+        this.leadError = drift / rate;
+        if (Math.abs(el.playbackRate - rate) > 1e-3) el.playbackRate = rate;
+      } else if (running < SETTLE_MS) continue;
+      else if (Math.abs(drift) > 0.4 && want < maxT && now - (this.seekedAt.get(key) ?? -1e9) > 1500) {
+        this.seekedAt.set(key, now);
+        el.pause();
+      } else if (Math.abs(drift) > 0.04) {
+        // Unseen and silent before its cut: it may hurry. On screen a gap that shows (> 0.07 s)
+        // is closed within a second, the rest too gently to notice.
+        const k = l.active ? Math.max(0.8, Math.min(1.25, 1 - drift * (Math.abs(drift) > 0.07 ? 2 : 0.8))) : Math.max(0.5, Math.min(2, 1 - drift * 3));
+        if (Math.abs(el.playbackRate - rate * k) > 0.01) el.playbackRate = rate * k;
+      } else if (Math.abs(drift) < 0.02 && Math.abs(el.playbackRate - rate) > 1e-3) {
+        el.playbackRate = rate;
+      }
+    }
+    if (stuck) this.hold(now);
+  }
+
+  private element(key: string, media: MediaItem, soundOnly = false) {
     let el = this.elements.get(key);
     if (!el) {
-      el = media.kind === "video" ? document.createElement("video") : document.createElement("audio");
+      el = media.kind === "video" && !soundOnly ? document.createElement("video") : document.createElement("audio");
       el.preload = "auto";
       if (el instanceof HTMLVideoElement) el.playsInline = true;
       // CORS-enabled loading lets Web Audio process the sound (Tauri's asset
@@ -406,6 +619,8 @@ export class PreviewEngine {
     const trackOf = new Map<string, Project["tracks"][number]>();
     for (const tr of project.tracks) for (const c of tr.clips) trackOf.set(c.id, tr);
 
+    const layers: PhoneLayer[] = [];
+
     for (const [key, group] of this.chains(project)) {
       // The clip that currently drives this element: the first one not yet finished.
       const clip = group.find((c) => t < c.start + c.duration + (tails.get(c.id)?.tail ?? 0));
@@ -414,9 +629,10 @@ export class PreviewEngine {
       const media = project.media.find((m) => m.id === clip.mediaId);
       if (!media || media.kind === "image") continue;
       // Keep elements warm slightly before they become active to avoid a black frame.
-      if (t < clip.start - 1.5) continue;
+      if (t < clip.start - (PHONE ? 3 : 1.5)) continue;
       live.add(key);
-      const el = this.element(key, media);
+      // A video's detached sound needs no picture: phones have only a few video decoders.
+      const el = this.element(key, media, PHONE && track.kind === "audio");
       const inTail = t >= clip.start + clip.duration;
       // While a centred transition holds the first frame, the element waits paused on it.
       const holding = !!clip.vHold && t < clip.start + clip.vHold;
@@ -431,18 +647,31 @@ export class PreviewEngine {
       el.loop = !!clip.loop;
       // Pre-roll: start decoding just before the cut so the next shot is already
       // running when it appears (only possible when there is source before inPoint).
-      const preroll = playing && !active && !holding && !clip.vHold && clip.start - t < 0.5 && want >= 0;
+      const preroll = PHONE ? playing && !active : playing && !active && !holding && !clip.vHold && clip.start - t < 0.5 && want >= 0;
       // Sound only between the timeline cuts (a tail or a centred transition's lead is picture only).
       const audible = t >= sound.start && t < sound.start + sound.duration;
       const silent = track.muted || clip.volume <= 0 || !audible || preroll;
       const level = silent ? 0 : clip.volume * fadeAlpha(sound, t) * clipRangeGain(sound, t);
       // Sound settings (EQ, echo, pan, >100% volume) go through Web Audio.
       if (!(isTauri() && !PreviewEngine.corsBroken && applyAudio(el, clip, level))) {
-        el.muted = silent;
-        el.volume = Math.max(0, Math.min(1, level));
+        // Phones run a muted element on another clock, which jumps (~0.2 s) when its sound
+        // comes on: one that will be heard waits at a level nobody hears (-66 dB) instead.
+        const floor = PHONE && playing && !track.muted && clip.volume > 0 ? QUIET : 0;
+        el.muted = silent && !floor;
+        el.volume = Math.max(floor, Math.min(1, level));
       }
 
-      if ((active || preroll) && playing) {
+      if (PHONE && (active || preroll) && playing) {
+        // Sound routed through Web Audio is heard a little late: an audio layer plays ahead by as much.
+        const ahead = track.kind === "audio" ? graphLag(el) * rate : 0;
+        const steady = !clip.ramp && !clip.loop && !inTail;
+        // Before its first moving frame the clip runs up to it, as far as the source reaches back.
+        const begin = clip.start + (clip.vHold || 0);
+        const first = active ? 0 : sourceTime(clip, media, begin, maxT);
+        const from = active ? null : Math.max(0, first - (steady && !clip.vHold ? PREROLL : 0) * rate);
+        const pos = active ? want : first + (t - begin) * rate;
+        layers.push({ key, el, want: Math.min(maxT, pos + ahead), from, rate, maxT, active, audible: level > 0, steady });
+      } else if ((active || preroll) && playing) {
         if (el.paused) {
           // At the source end hold the last frame; play() on an ended element would restart it.
           if (want >= maxT && (el.ended || el.currentTime >= maxT - 0.05)) continue;
@@ -473,6 +702,7 @@ export class PreviewEngine {
         if (Math.abs(el.currentTime - target) > 0.25 / fps && !el.seeking && !dragging) el.currentTime = target;
       }
     }
+    if (PHONE && playing) this.follow(layers, now);
     // Release elements for clips that are far from the playhead.
     for (const [id, el] of this.elements) {
       if (!live.has(id)) {
@@ -482,6 +712,10 @@ export class PreviewEngine {
         this.elements.delete(id);
         this.stills.delete(id);
         this.fixBuf.delete(id);
+        this.stalledAt.delete(id);
+        this.seekedAt.delete(id);
+        this.started.delete(id);
+        this.margin.delete(id);
       }
     }
   }

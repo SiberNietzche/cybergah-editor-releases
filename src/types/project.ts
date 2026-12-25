@@ -33,6 +33,9 @@ export interface Transform {
   scale: number;
   rotation: number;
   opacity: number;
+  /** Stretch to the sides / up and down, on top of `scale` (missing = 1). Not keyframed. */
+  sx?: number;
+  sy?: number;
 }
 
 export interface Filters {

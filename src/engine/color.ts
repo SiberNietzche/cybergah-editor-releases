@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "../lib/api";
+import { isAndroid } from "../lib/phone";
 
 /**
  * Preview colour fix. WebView2's video decoder ignores a file's colour flags:
@@ -31,6 +32,8 @@ export function onColorInfo(cb: () => void) {
 }
 
 const disabled = () => {
+  // Android decodes with the right colours; reading every frame back would make the picture lag its sound.
+  if (isAndroid) return true;
   try {
     return localStorage.getItem("kurgu.colorFix") === "off";
   } catch {

@@ -1,10 +1,10 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { confirmDialog } from "./confirm";
-import { AUDIO_FORMATS, api, errorMessage, type ExportSettings } from "./api";
+import { AUDIO_FORMATS, api, errorMessage, pickedName, type ExportSettings } from "./api";
 import { toSrt } from "./subtitles";
 import { toFcpxml } from "./fcpxml";
-import { IMAGE_EXT, MEDIA_EXT, uid } from "./util";
-import { createProject, useEditor } from "../store/editor";
+import { AUDIO_EXT, IMAGE_EXT, MEDIA_EXT, VIDEO_EXT, uid } from "./util";
+import { DEFAULT_STILL_DURATION, createProject, mainTrack, overlaps, useEditor } from "../store/editor";
 import { t } from "../i18n";
 import type { MediaItem, Project, ProjectSettings } from "../types/project";
 import { projectDuration } from "../types/project";
@@ -67,10 +67,19 @@ export async function importPaths(paths: string[]): Promise<MediaItem[]> {
   const st = useEditor.getState();
   // Android pickers return content:// URIs (often without a file name): copy them
   // to a local file first so FFmpeg can read them and the extension is known.
+  // The copy is named by a code: remember what the user calls the file.
+  const names = new Map<string, string>();
   paths = await Promise.all(
-    paths.map((p) => (p.startsWith("content://") ? api.localizeMedia(p).catch(() => p) : p)),
+    paths.map(async (p) => {
+      if (!p.startsWith("content://")) return p;
+      const local = await api.localizeMedia(p).catch(() => p);
+      const name = pickedName(p);
+      if (name) names.set(local, name);
+      return local;
+    }),
   );
   const files = paths.filter((p) => MEDIA_EXT.includes((p.split(".").pop() ?? "").toLowerCase()));
+  if (files.length < paths.length) st.toast("error", t("media.unsupported", { count: paths.length - files.length }));
   if (!files.length) return [];
   if (files.length > 1) st.toast("info", t("media.importing", { count: files.length }));
   const items: MediaItem[] = [];
@@ -85,7 +94,7 @@ export async function importPaths(paths: string[]): Promise<MediaItem[]> {
         const info = await api.probe(path);
         items.push({
           id: uid("m"),
-          name: info.name,
+          name: names.get(path) ?? info.name,
           path: info.path,
           kind: info.kind,
           duration: info.duration,
@@ -97,7 +106,7 @@ export async function importPaths(paths: string[]): Promise<MediaItem[]> {
           size: info.size,
         });
       } catch (e) {
-        useEditor.getState().toast("error", `${t("media.failed", { name: path.split(/[\\/]/).pop() ?? path })}: ${errorMessage(e)}`);
+        useEditor.getState().toast("error", `${t("media.failed", { name: names.get(path) ?? path.split(/[\\/]/).pop() ?? path })}: ${errorMessage(e)}`);
       }
     }),
   );
@@ -202,6 +211,75 @@ export async function importDialog() {
 }
 
 /**
+ * Phone: picks from the gallery (or, for `sound`, the files) and puts the result
+ * on the timeline at once. Footage goes to the end of the main track; `overlay`
+ * and sounds go at the playhead on a layer that is free there. Returns the new clips.
+ */
+export async function pickToTimeline(what: "footage" | "overlay" | "sound", onBusy?: (busy: boolean) => void): Promise<string[]> {
+  const res = await open({
+    multiple: true,
+    directory: false,
+    ...(what === "sound" ? { filters: [{ name: t("track.audio"), extensions: AUDIO_EXT }] } : { pickerMode: "media" as const, filters: [{ name: t("media.title"), extensions: [...VIDEO_EXT, ...IMAGE_EXT] }] }),
+  }).catch(() => null);
+  if (!res) return [];
+  onBusy?.(true);
+  try {
+    return placeMedia(await importPaths(Array.isArray(res) ? res : [res]), what);
+  } finally {
+    onBusy?.(false);
+  }
+}
+
+/** Puts imported media on the timeline the way `pickToTimeline` describes. */
+export function placeMedia(items: MediaItem[], what: "footage" | "overlay" | "sound"): string[] {
+  const st = useEditor.getState();
+  const ids: string[] = [];
+  if (!items.length) return ids;
+  // The first footage decides the frame: a phone video held upright makes an upright project.
+  const first = items.find((m) => m.kind !== "audio" && m.width > 0 && m.height > 0);
+  if (first && what === "footage" && projectDuration(st.project) <= 0) {
+    const { width, height } = frameFor(first.width, first.height);
+    st.commit((p) => void (p.settings = { ...p.settings, width, height }));
+  }
+  let at = useEditor.getState().playhead;
+  for (const m of items) {
+    const s = useEditor.getState();
+    if (what === "footage" && m.kind !== "audio") {
+      const id = s.addMediaClip(m.id, mainTrack(s.project)?.id);
+      if (id) ids.push(id);
+      continue;
+    }
+    const kind = m.kind === "audio" ? "audio" : "video";
+    const len = m.kind === "image" ? DEFAULT_STILL_DURATION : m.duration;
+    const main = mainTrack(s.project)?.id;
+    let track = s.project.tracks.find((x) => x.kind === kind && !x.locked && x.id !== main && !overlaps(x, at, len));
+    if (!track) {
+      const had = new Set(s.project.tracks.map((x) => x.id));
+      s.addTrack(kind);
+      track = useEditor.getState().project.tracks.find((x) => !had.has(x.id));
+    }
+    const id = useEditor.getState().addMediaClip(m.id, track?.id, at);
+    if (!id) continue;
+    // An overlay starts smaller than the frame, so the picture under it shows.
+    if (kind === "video") useEditor.getState().updateClip(id, (c) => void (c.transform.scale = 0.5));
+    ids.push(id);
+    if (m.kind === "audio") at += len;
+  }
+  if (ids.length) useEditor.getState().select([ids[ids.length - 1]]);
+  useEditor.getState().goToClips(ids);
+  return ids;
+}
+
+/** Project size for footage of w×h: the nearest common shape, 1080 px on the short side. */
+export function frameFor(w: number, h: number): { width: number; height: number } {
+  const shapes = [16 / 9, 9 / 16, 1, 4 / 5, 4 / 3, 3 / 4];
+  const a = w / h;
+  const near = shapes.reduce((b, x) => (Math.abs(Math.log(x / a)) < Math.abs(Math.log(b / a)) ? x : b));
+  const even = (v: number) => Math.round(v / 2) * 2;
+  return near >= 1 ? { width: even(1080 * near), height: 1080 } : { width: 1080, height: even(1080 / near) };
+}
+
+/**
  * "Photo layer": picks images and puts each on its own track above the video,
  * at the playhead. Duration, position, size, animation… are then edited like any clip.
  */
@@ -226,11 +304,20 @@ export async function pickCoverImage() {
     directory: false,
     filters: [{ name: t("photo.files"), extensions: IMAGE_EXT }],
   });
-  const path = Array.isArray(res) ? res[0] : res;
+  let path = Array.isArray(res) ? res[0] : res;
   if (!path) return;
   const st = useEditor.getState();
+  const name = pickedName(path);
+  // Android: the picker's address stops working later and FFmpeg can't read it; keep a copy.
+  if (path.startsWith("content://")) {
+    try {
+      path = await api.localizeMedia(path);
+    } catch (e) {
+      return st.toast("error", errorMessage(e));
+    }
+  }
   st.setCoverImage(path);
-  st.toast("success", t("cover.imageSet", { name: path.split(/[\\/]/).pop() ?? path }));
+  st.toast("success", t("cover.imageSet", { name: name || (path.split(/[\\/]/).pop() ?? path) }));
 }
 
 export async function newProject(name: string, settings: Partial<ProjectSettings>) {

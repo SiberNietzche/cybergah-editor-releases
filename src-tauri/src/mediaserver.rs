@@ -58,6 +58,7 @@ fn content_type(path: &std::path::Path) -> Option<&'static str> {
         "mp4" | "m4v" => "video/mp4",
         "mov" => "video/quicktime",
         "webm" => "video/webm",
+        "3gp" => "video/3gpp",
         "mkv" => "video/x-matroska",
         "avi" => "video/x-msvideo",
         "ogv" => "video/ogg",

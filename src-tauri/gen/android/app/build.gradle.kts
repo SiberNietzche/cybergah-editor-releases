@@ -19,7 +19,8 @@ android {
     namespace = "studio.kurgu.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "studio.kurgu.app"
+        // The name in the store; the code keeps its old package (namespace above).
+        applicationId = "com.cybergah.editor"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

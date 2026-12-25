@@ -90,7 +90,7 @@ const en: GuideSection[] = [
     img: ["preview"],
     body: [
       "Space plays and pauses. Move around with the Start / End and Back / Forward buttons, ← / → (one frame), Shift+← / → (one second) and Home / End.",
-      "• Drag a layer (text, photo, video, sticker) in the preview to move it; drag its corners to resize it.",
+      "• Drag a layer (text, photo, video, sticker) in the preview to move it; drag its corners to resize it, or the handles in the middle of its sides to change only the width or the height.",
       "• Holding Shift makes dragging and scaling finer. Alt or Shift turns off snapping to the centre.",
       "• Alt + arrow keys nudge the selected layer in small steps.",
       "• Full screen enlarges the preview; move the mouse to bring up the playback controls at the bottom.",
@@ -105,7 +105,7 @@ const en: GuideSection[] = [
     body: [
       "When you select a clip, the right panel shows the sections that fit its kind. For a video clip these are: Timing, Speed ramp, Transition, Animation, Effect, Audio, Transform, Keyframe animation, Zoom move, Fit to frame, Layout, Crop, Mask, Adjust and Colour tools.",
       "• Timing: start, length, speed, fade in and fade out.",
-      "• Transform: position, scale (up to 1000%), rotation and opacity.",
+      "• Transform: position, scale (up to 1000%), rotation, width, height, Fill the screen and opacity. Opacity is in the Adjust section too and applies to every selected layer.",
       "• Reset returns a section to its defaults.",
       "## Sliders and number boxes",
       "Drag a slider, or click the number box next to it and type the value. The value is read in the units the box shows: typing 50 on a slider that shows percent means 50%. For pan you can type Left 30 or -30. The value is kept within the slider's range.",
@@ -272,7 +272,7 @@ const en: GuideSection[] = [
       "The Stickers tab holds:",
       "• Animated elements: rising hearts, heart pop, confetti, sparkles, burst, arrow, swipe up, subscribe button, loading, typing bubble, drawn circle / underline, check mark, countdown, heart and star rain, pulse rings. They use the selected colour, loop and have a transparent background.",
       "• Import Lottie animation (.json): turns animations downloaded from sites such as LottieFiles into transparent stickers. Files with expressions are not supported.",
-      "• Animated sticker packs (CYBERGAH, AMEDSPOR), emoji, shapes and arrows, and badges such as NEW, LIVE and SALE.",
+      "• Animated sticker packs (CYBERGAH), emoji, shapes and arrows, and badges such as NEW, LIVE and SALE.",
       "Click a sticker to add it at the playhead, or drag it to a track. Animated stickers keep their transparency in the export. Lengthen the clip and looping stickers repeat.",
       "The Colours tab adds plain colour clips, handy as a background, a title card or a text backdrop.",
       "! Download Lottie files only from sources you trust. The app never runs code from these files; it only uses the drawings.",

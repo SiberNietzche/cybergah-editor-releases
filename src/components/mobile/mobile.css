@@ -1,0 +1,1287 @@
+/* =====================================================================
+   Phone layout (MobileApp.tsx). Everything lives under .app.phone, so the
+   desktop is untouched. Rows: top bar, picture, controls, timeline, tools.
+   System bars and the keyboard are kept clear by MainActivity's padding.
+   ===================================================================== */
+.app.phone {
+  display: block;
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--chassis);
+  --font: "CG UI", system-ui, sans-serif;
+  --font-display: "CG UI", system-ui, sans-serif;
+  font-family: var(--font);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+.app.phone * {
+  -webkit-user-drag: none;
+}
+.mb {
+  --work: clamp(150px, 31dvh, 300px);
+  --bar: 64px;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 50px minmax(0, 1fr) 50px var(--work) var(--bar) / minmax(0, 1fr);
+}
+
+/* top bar */
+.mb-top {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 4px;
+}
+.mb-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+.mb-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mb-name input {
+  min-width: 0;
+  max-width: 100%;
+  field-sizing: content;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  outline: none;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.mb-name input:focus {
+  background: var(--well);
+}
+.mb-name i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tally);
+}
+.mb-export {
+  flex: none;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--tally);
+  color: var(--on-tally);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mb-export:disabled {
+  background: var(--panel-2);
+  color: var(--text-3);
+}
+.mb-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.45);
+}
+.mb-menu {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  z-index: 41;
+  width: min(290px, calc(100vw - 12px));
+  max-height: calc(100dvh - 12px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+}
+.mb-menu > button,
+.mb-menu > label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 15px;
+  text-align: left;
+}
+.mb-menu > button:active {
+  background: var(--hover);
+}
+.mb-menu svg {
+  flex: none;
+  color: var(--text-2);
+}
+.mb-menu select {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+  font-size: 15px;
+}
+.mb-menu hr {
+  margin: 6px 10px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* picture */
+.mb-stage {
+  min-height: 0;
+  background: #000;
+}
+.mb-stage .preview,
+.mb-stage .preview-stage-wrap {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+}
+.mb-stage .preview {
+  display: block;
+}
+.mb-stage .preview-stage {
+  border-radius: 0;
+  box-shadow: none;
+  touch-action: none;
+}
+.mb-stage .transform-box {
+  touch-action: none;
+}
+
+/* controls: time | play | undo, redo, full screen. Equal sides keep play centred. */
+.mb-transport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr);
+  align-items: center;
+  padding: 0 6px 0 14px;
+}
+.mb-time {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mb-time span {
+  margin-left: 4px;
+  color: var(--text-3);
+}
+.mb-play {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+.mb-play:disabled {
+  opacity: 0.35;
+}
+.mb-side {
+  display: flex;
+  justify-content: flex-end;
+}
+.app.phone .icon-btn.mb-flat {
+  width: 42px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+}
+.app.phone .icon-btn.mb-flat::before,
+.app.phone .icon-btn.mb-flat::after {
+  display: none;
+}
+.app.phone .icon-btn.mb-flat:disabled {
+  opacity: 0.3;
+}
+.mb-seek {
+  grid-column: 1 / -1;
+  width: calc(100% - 8px);
+  touch-action: none;
+}
+
+/* timeline */
+.mb-work {
+  position: relative;
+  min-height: 0;
+  background: var(--well);
+}
+.mt {
+  position: absolute;
+  inset: 0;
+}
+.mt-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+.mt-scroll::-webkit-scrollbar {
+  display: none;
+}
+.mt-content {
+  position: relative;
+  min-height: 100%;
+  padding-bottom: 60px;
+}
+.mt-ruler {
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  background: var(--well);
+}
+.mt-ruler span {
+  position: absolute;
+  top: 5px;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.mt-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  z-index: 10;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.mt-row {
+  position: relative;
+  margin-top: 4px;
+}
+.mt-row.off .mt-lane {
+  opacity: 0.4;
+}
+.mt-row.dest .mt-lane::before {
+  content: "";
+  position: absolute;
+  inset: 0 -100vw;
+  background: var(--hover);
+}
+.mt-lane {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+}
+.mt-head {
+  position: sticky;
+  left: 6px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 100%;
+  max-height: 34px;
+  top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  color: var(--text-2);
+}
+.mt-head.set {
+  color: var(--tally);
+}
+.mt-row.main .mt-head {
+  margin-top: 11px;
+}
+.mt-clip {
+  position: absolute;
+  top: 2px;
+  color: #fff;
+}
+.mt-body {
+  position: absolute;
+  inset: 0 1px 0 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--clip-video);
+}
+.mt-clip.color .mt-body {
+  background: inherit;
+}
+.mt-clip.color {
+  border-radius: 6px;
+}
+.mt-clip.sound .mt-body {
+  background: var(--clip-audio);
+}
+.mt-clip.text .mt-body {
+  background: var(--clip-text);
+}
+.mt-clip.effect .mt-body {
+  background: #1c8377;
+}
+/* Above the row's icon, so the left handle can always be reached. */
+.mt-clip.selected {
+  z-index: 6;
+}
+.mt-clip.selected .mt-body {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.mt-clip.selected .mt-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid #fff;
+  border-radius: 6px;
+}
+.mt-clip.dragging {
+  z-index: 9;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.mt-strip img {
+  position: absolute;
+  top: 0;
+  object-fit: cover;
+  pointer-events: none;
+}
+.mt-body .waveform {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+}
+.mt-label {
+  position: absolute;
+  left: 8px;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.mt-flags {
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.mt-flags em,
+.mt-flags svg {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.62);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 15px;
+}
+.mt-flags svg {
+  width: 19px;
+  height: 15px;
+}
+.mt-tag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+}
+.mt-key {
+  position: absolute;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3px;
+  background: #fff;
+  transform: rotate(45deg);
+}
+/* Handles sit outside the clip, so a short clip can still be tapped; the hit area is wider than the bar. */
+.mt-trim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 4;
+  width: 16px;
+  background: #fff;
+  touch-action: none;
+}
+.mt-trim::before {
+  content: "";
+  position: absolute;
+  inset: -6px -8px;
+}
+.mt-trim::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  width: 2px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 1px;
+  background: #333;
+}
+.mt-trim.left {
+  right: calc(100% - 3px);
+  border-radius: 6px 0 0 6px;
+}
+.mt-trim.right {
+  left: calc(100% - 3px);
+  border-radius: 0 6px 6px 0;
+}
+.mt-cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  margin-left: -18px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.mt-cut span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #fff;
+  color: #17191d;
+}
+.mt-cut.has span {
+  background: var(--tally);
+  color: var(--on-tally);
+}
+.mt-insert {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  z-index: 21;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--tally);
+}
+.mt-marker {
+  position: absolute;
+  top: 18px;
+  z-index: 8;
+  width: 7px;
+  height: 7px;
+  margin-left: -3px;
+  border-radius: 50%;
+}
+.mt-cover {
+  position: absolute;
+  top: 2px;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--tally);
+  color: var(--on-tally);
+}
+.mb-add {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 11;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #17191d;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+/* empty project */
+.mb-start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.mb-start button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 14px;
+}
+.mb-start-main {
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--tally);
+  color: var(--on-tally);
+  font-size: 16px;
+}
+.mb-start-main small {
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+.mb-start-open {
+  flex: none;
+  gap: 8px;
+  height: 46px;
+  background: var(--panel);
+  font-size: 14px;
+}
+
+/* tools */
+.mb-bar {
+  display: flex;
+  min-width: 0;
+  background: var(--bay);
+  border-top: 1px solid var(--line);
+}
+.mb-back {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+.mb-back b {
+  position: absolute;
+  top: 6px;
+  right: 3px;
+  min-width: 16px;
+  border-radius: 8px;
+  background: var(--tally);
+  color: var(--on-tally);
+  font-size: 10px;
+  line-height: 16px;
+}
+.mb-tools {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.mb-tools::-webkit-scrollbar {
+  display: none;
+}
+.mb-tool {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 66px;
+  padding: 0 7px;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+.mb-tool span {
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.mb-tool:active {
+  background: var(--hover);
+}
+.mb-tool.on {
+  color: var(--tally);
+}
+.mb-tool.danger svg {
+  color: var(--err);
+}
+.mb-tool:disabled {
+  opacity: 0.35;
+}
+
+/* panels */
+.mb-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  height: calc(var(--work) + var(--bar) + 50px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px 16px 0 0;
+  background: var(--bay);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+  animation: mb-up 0.16s ease-out;
+}
+.mb.tall .mb-sheet {
+  height: calc(100% - 56px);
+}
+@keyframes mb-up {
+  from {
+    transform: translateY(30px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-sheet {
+    animation: none;
+  }
+}
+.mb-sheet > header {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 50px;
+  padding: 4px 4px 0 16px;
+  touch-action: none;
+}
+.mb-sheet > header > i {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+.mb-sheet h2 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mb-ok {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tally);
+}
+.mb-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mb-sheet-body.library {
+  padding: 2px 14px 20px;
+}
+/* The sheet's own title replaces the panel's. */
+.mb-sheet-body .panel-heading,
+.mb-sheet-body .inspector > .panel-title {
+  display: none;
+}
+.mb-sheet-body .inspector {
+  display: block;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.mb-sheet-body .inspector-scroll {
+  gap: 0;
+  padding: 0 0 16px;
+  overflow: visible;
+}
+.mb-sheet-body .section {
+  flex: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.mb-sheet-body .section + .section {
+  border-top: 1px solid var(--line);
+}
+/* A panel with one section needs no second title, but keeps its reset link. */
+.mb-sheet-body .section:only-child .section-toggle {
+  visibility: hidden;
+}
+.mb-sheet-body .section:only-child > header:not(:has(.link-btn)) {
+  display: none;
+}
+.mb-sheet-body .section:only-child > header {
+  height: 34px;
+}
+.mb-sheet-body .section-body {
+  gap: 14px;
+  padding: 8px 16px 16px;
+  border: 0;
+  box-shadow: none;
+}
+
+/* finger-sized controls wherever the shared panels and dialogs appear */
+.app.phone input,
+.app.phone select,
+.app.phone textarea {
+  font-size: 16px;
+}
+.app.phone .field > label {
+  font-size: 13px;
+}
+.app.phone .field.slider {
+  grid-template-columns: minmax(74px, 27%) minmax(0, 1fr) 70px;
+  gap: 12px;
+}
+.app.phone .field.slider label {
+  white-space: normal;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.app.phone .field.slider .num {
+  min-width: 0;
+  height: 36px;
+  padding: 0 7px;
+  font-size: 13px;
+}
+.app.phone .field.row {
+  flex-wrap: wrap;
+  min-height: 40px;
+}
+.app.phone .field select,
+.app.phone .field input:not([type]),
+.app.phone .field input[type="text"] {
+  min-height: 42px;
+  min-width: 0;
+  max-width: 100%;
+}
+.app.phone input[type="range"] {
+  min-width: 0;
+  touch-action: pan-y;
+}
+.app.phone input[type="range"]::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+}
+.app.phone input[type="color"] {
+  width: 48px;
+  height: 36px;
+}
+.app.phone :is(.library-tab, .media-tab, .mb-sheet-body) .btn.wide + .btn.wide {
+  margin-top: 8px;
+}
+.app.phone input[type="checkbox"] {
+  flex: none;
+}
+.app.phone .btn {
+  min-height: 42px;
+  height: auto;
+  white-space: normal;
+}
+.app.phone .link-btn {
+  min-height: 34px;
+  padding: 0 8px;
+}
+.app.phone .tgl,
+.app.phone .color-drop {
+  width: 40px;
+  height: 38px;
+}
+.app.phone .chip {
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.app.phone .segmented {
+  display: flex;
+  flex-wrap: wrap;
+  border-radius: 12px;
+}
+.app.phone .segmented button {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.app.phone .hue-row {
+  gap: 12px;
+}
+.app.phone .fx-grid {
+  grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+  max-height: none;
+  overflow: visible;
+}
+.app.phone .kf-del {
+  width: 38px;
+  height: 38px;
+}
+.app.phone .media-grid {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+/* no hover on touch: the card's buttons are always there */
+.app.phone .card-actions {
+  display: flex;
+  opacity: 1;
+}
+.app.phone .card-actions button {
+  width: 32px;
+  height: 32px;
+}
+.mb-ratios {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 14px;
+}
+.mb-ratios button {
+  display: grid;
+  grid-template-rows: 40px auto auto;
+  place-items: center;
+  gap: 2px;
+  padding: 10px 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.mb-ratios button.on {
+  border-color: var(--tally);
+  color: var(--tally);
+}
+.mb-ratios i {
+  border: 2px solid currentColor;
+  border-radius: 4px;
+}
+.mb-ratios small {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 10px;
+  text-overflow: ellipsis;
+}
+.mb-bg {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  font-size: 14px;
+}
+
+/* menus rise from the bottom */
+.app.phone .context-menu {
+  top: auto !important;
+  left: 0 !important;
+  right: 0;
+  bottom: 0;
+  max-height: 72dvh;
+  overflow-y: auto;
+  padding: 10px 10px 14px;
+  border: 0;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
+  animation: mb-up 0.14s ease-out;
+}
+.app.phone .context-menu > button {
+  grid-template-columns: 26px minmax(0, 1fr);
+  min-height: 48px;
+  gap: 12px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+.app.phone .context-menu kbd {
+  display: none;
+}
+.app.phone .context-menu .cm-swatches {
+  flex-wrap: wrap;
+  min-height: 48px;
+}
+.app.phone .context-menu button.cm-swatch {
+  width: 28px;
+  height: 28px;
+}
+
+/* dialogs and the sound editor fill the screen */
+.app.phone .modal-backdrop:not(.confirm-backdrop) {
+  display: block;
+}
+.app.phone .modal:not(.confirm),
+.app.phone .float-win {
+  position: fixed;
+  inset: 0 !important;
+  width: auto !important;
+  max-width: none;
+  height: auto !important;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+.app.phone .modal.confirm {
+  width: calc(100vw - 32px) !important;
+}
+.app.phone .modal header {
+  height: 54px;
+  padding: 0 6px 0 16px;
+  border-radius: 0;
+}
+.app.phone .modal header .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+.app.phone .modal-body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+}
+.app.phone .modal-actions {
+  flex-wrap: wrap;
+}
+.app.phone .modal-actions .btn {
+  flex: 1 1 auto;
+}
+.app.phone .modal:not(.confirm) .export-form > .modal-actions {
+  position: sticky;
+  bottom: -16px;
+  margin: 0 -16px -16px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.app.phone .fw-close {
+  width: 44px;
+  height: 44px;
+}
+.app.phone .fw-body {
+  flex: 1;
+  min-height: 0;
+}
+.app.phone .toasts {
+  top: 56px;
+  bottom: auto;
+  left: 14px;
+  right: 14px;
+  align-items: center;
+  pointer-events: none;
+}
+.app.phone .toast {
+  max-width: 100%;
+  padding: 9px 14px;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.app.phone .restore-banner {
+  top: 56px;
+  left: 10px;
+  right: 10px;
+  max-width: none;
+  transform: none;
+  padding: 12px;
+}
+.app.phone .restore-banner > span {
+  flex: 1 1 calc(100% - 40px);
+}
+.app.phone .restore-banner .btn {
+  flex: 1 1 40%;
+  height: auto;
+}
+.app.phone .restore-banner .link-btn {
+  flex: 1 1 auto;
+}
+.app.phone .banner {
+  top: 56px;
+  width: calc(100vw - 20px);
+}
+.mb-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 14px;
+}
+.mb-busy i {
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: mb-spin 0.8s linear infinite;
+}
+@keyframes mb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* picture only */
+.mb.full {
+  z-index: 25;
+  grid-template: minmax(0, 1fr) 118px / minmax(0, 1fr);
+  background: #000;
+}
+.mb.full .mb-top,
+.mb.full .mb-work,
+.mb.full .mb-bar {
+  display: none;
+}
+.mb.full .mb-transport {
+  grid-template: "time side" 36px "seek seek" 24px "jumps jumps" 52px / 1fr auto;
+  padding: 0 12px 6px 14px;
+}
+.mb.full .mb-time {
+  grid-area: time;
+}
+.mb.full .mb-side {
+  grid-area: side;
+}
+.mb.full .mb-seek {
+  grid-area: seek;
+}
+/* Back buttons, play, forward buttons: one centred row. */
+.mb.full .mb-play {
+  grid-area: jumps;
+  justify-self: center;
+}
+.mb-jumps {
+  display: flex;
+  grid-area: jumps;
+  width: calc(50% - 28px);
+  max-width: 190px;
+  justify-content: space-between;
+}
+.mb-jumps.back {
+  justify-self: end;
+  margin-right: calc(50% + 28px);
+}
+.mb-jumps.fwd {
+  justify-self: start;
+  margin-left: calc(50% + 28px);
+}
+.mb-jump {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+.mb-jump:active {
+  color: var(--tally);
+}
+.mb-jump:disabled {
+  opacity: 0.35;
+}
+/* Held sideways the picture needs the height: everything on one row. */
+.mb.wide.full {
+  grid-template-rows: minmax(0, 1fr) 72px;
+}
+.mb.wide.full .mb-transport {
+  grid-template: "seek seek seek" 22px "time jumps side" 48px / 110px 1fr 110px;
+}
+
+/* held sideways: picture on the left, timeline and tools on the right */
+.mb.wide:not(.full) {
+  grid-template: 44px minmax(0, 1fr) 46px 58px / minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.mb.wide:not(.full) .mb-top {
+  grid-column: 1 / -1;
+}
+.mb.wide:not(.full) .mb-stage {
+  grid-area: 2 / 1 / 4 / 2;
+}
+.mb.wide:not(.full) .mb-work {
+  grid-area: 2 / 2;
+}
+.mb.wide:not(.full) .mb-transport {
+  grid-area: 3 / 2;
+}
+.mb.wide:not(.full) .mb-bar {
+  grid-area: 4 / 1 / 5 / 3;
+}
+.mb.wide .mb-sheet,
+.mb.wide.tall .mb-sheet {
+  left: auto;
+  width: 53.5%;
+  height: calc(100% - 44px);
+  border-radius: 16px 0 0 0;
+}
+
+/* The keyboard is up: the panel being typed in and a strip of picture are what matters. */
+@media (max-height: 520px) {
+  .mb:not(.wide):not(.full):has(.mb-sheet) {
+    grid-template: 0 minmax(0, 1fr) 0 0 0 / minmax(0, 1fr);
+    padding-bottom: 62dvh;
+  }
+  .mb:not(.wide):not(.full):has(.mb-sheet) > :is(.mb-top, .mb-transport, .mb-work, .mb-bar) {
+    visibility: hidden;
+    overflow: hidden;
+  }
+  .mb:not(.wide):not(.full) .mb-sheet {
+    height: 62dvh;
+  }
+}
+
+/* Guide: one column */
+.app.phone .guide {
+  display: block;
+  height: auto;
+}
+.app.phone .guide-nav {
+  border: 0;
+  overflow: visible;
+}
+.app.phone .guide-nav button {
+  min-height: 46px;
+}
+.app.phone .guide-back {
+  display: inline-flex;
+  margin-bottom: 14px;
+}
+.app.phone .guide-body {
+  display: none;
+  padding: 16px;
+}
+.app.phone .guide.reading .guide-body {
+  display: block;
+}
+.app.phone .guide.reading .guide-nav {
+  display: none;
+}
+
+/* Flat and plain: no glass on buttons here, and one line of text less per panel
+   (those hints speak of hovering and dragging with a mouse). */
+.app.phone :is(.btn, .chip, .segmented button, .icon-btn, .tgl)::before,
+.app.phone :is(.btn, .chip, .segmented button, .icon-btn, .tgl)::after {
+  display: none;
+}
+.app.phone :is(.btn, .chip, .segmented, .segmented button, .icon-btn, .tgl) {
+  box-shadow: none;
+  text-shadow: none;
+}
+.app.phone .btn {
+  justify-content: center;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.app.phone .btn.primary {
+  border-color: transparent;
+  background: var(--tally);
+  color: var(--on-tally);
+}
+.app.phone .btn.danger {
+  border-color: transparent;
+  background: var(--err);
+  color: #fff;
+}
+.app.phone .chip {
+  border: 1px solid var(--line-2);
+  border-radius: 18px;
+  background: var(--panel);
+}
+.app.phone .chip.on,
+.app.phone .segmented button.on {
+  background: var(--tally-soft);
+  border-color: var(--tally);
+  color: var(--tally);
+}
+.app.phone .segmented button {
+  border-radius: 9px;
+}
+.app.phone .modal header .icon-btn {
+  border: 0;
+  background: none;
+}
+.app.phone .mb-sheet-body .lib-hint:not(.keep) {
+  display: none;
+}
+.app.phone .modal-body {
+  overflow-x: hidden;
+}
+.app.phone .aspects,
+.app.phone .aspect-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+}
+.app.phone .format-grid {
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+}
+.app.phone .social-card {
+  min-width: 0;
+}
+.app.phone .social-card small {
+  overflow-wrap: anywhere;
+}
+/* Messages never pile up over the picture. */
+.app.phone .toast:not(:nth-last-child(-n + 2)) {
+  display: none;
+}
+.app.phone .social-grid {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}

@@ -5,7 +5,7 @@ import { useEditor, createProject, newTrack, type TemplateItem } from "../store/
 import { useI18n, useT, translate, type MessageKey } from "../i18n";
 import { Icon } from "./Icon";
 import { LivePreview, useReferenceFrames } from "./LivePreview";
-import { EMOJI_FONT, TEMPLATE_CATEGORIES, TEMPLATES, type TemplateCategory, type TemplateDef } from "../templates";
+import { EMOJI_FONT, TEMPLATE_CATEGORIES, TEMPLATES, buildTemplate, type TemplateCategory, type TemplateDef } from "../templates";
 import {
   DEFAULT_FILTERS,
   DEFAULT_TEXT,
@@ -401,7 +401,7 @@ function templateDemo(def: TemplateDef, settings: ProjectSettings, t: (k: Messag
   const small = { ...settings, width: Math.round(settings.width * k), height: Math.round(settings.height * k), background: "#14171c" };
   const p = createProject("preview", small);
   const tracks = new Map<string, ReturnType<typeof newTrack>>();
-  for (const item of def.build(small, t)) {
+  for (const item of buildTemplate(def, small, t)) {
     const key = `${item.track}:${item.lane ?? 0}`;
     let tr = tracks.get(key);
     if (!tr) {
@@ -700,7 +700,7 @@ export function TemplatesTab() {
 
   const add = (def: TemplateDef, at?: number) => {
     const s = useEditor.getState();
-    s.applyTemplate(def.build(s.project.settings, (k) => translate(locale, k)), at);
+    s.applyTemplate(buildTemplate(def, s.project.settings, (k) => translate(locale, k)), at);
     s.toast("success", tr("template.added", { name: tr(def.name) }));
   };
 

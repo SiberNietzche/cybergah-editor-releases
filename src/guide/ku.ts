@@ -90,7 +90,7 @@ const ku: GuideSection[] = [
     img: ["preview"],
     body: [
       "Bişkoka valahiyê dilîze û radiwestîne. Bi bişkokên destpêk / dawî, paş / pêş, ← / → (kareyek), Shift+← / → (çirkeyek) û Home / End bigerin.",
-      "• Di pêşdîtinê de qatekê (nivîs, wêne, vîdyo, sticker) bikişînin da ku cihê wê biguhere; ji goşeyan bigirin da ku mezin bibe.",
+      "• Di pêşdîtinê de qatekê (nivîs, wêne, vîdyo, sticker) bikişînin da ku cihê wê biguhere; ji goşeyan bigirin da ku mezin bibe; bi destikên nîvê aliyan tenê firehî an bilindahiyê biguherin.",
       "• Dema Shift tê girtin, kişandin û mezinkirin hûrtir in. Alt an Shift zeliqîna navendê digire.",
       "• Alt + tîrên klavyeyê qata hilbijartî bi gavên piçûk diguhezîne.",
       "• Tevahiya ekranê pêşdîtinê mezin dike; dema hûn mişkê dilivînin, kontrolên lîstinê li jêr xuya dibin.",
@@ -105,7 +105,7 @@ const ku: GuideSection[] = [
     body: [
       "Dema hûn klîpekê hilbijêrin, li panela rastê beşên li gorî cureyê wê xuya dibin. Ji bo klîpeke vîdyoyê ev in: Demkirin, Rampaya lezê, Derbasbûn, Anîmasyon, Efekt, Deng, Veguherîn, Anîmasyona çarçoveyên sereke, Tevgera nêzîkkirinê, Bicihkirina di kareyê de, Bicihkirin, Birîn, Mask, Eyarkirin û Amûrên rengan.",
       "• Demkirin: destpêk, dirêjahî, lez, ketina hêdî û derketina hêdî.",
-      "• Veguherîn: cih, mezinahî (heta %1000), zivirîn û nezelalî.",
+      "• Veguherîn: cih, mezinahî (heta %1000), zivirîn, firehî, bilindahî, Ekranê dagire û nezelalî. Nezelalî di beşa Eyarkirinê de jî heye û li hemû qatên hilbijartî tê sepandin.",
       "• Bişkoka Vegerîne beşekê vedigerîne nirxên wê yên destpêkê.",
       "## Kaydirok û qutiyên jimarê",
       "Kaydirokê bikişînin, an li ser qutiya jimarê ya li kêleka wê bitikînin û nirxê bi klavyeyê binivîsin. Nirx bi yekeya ku di qutiyê de xuya dibe tê xwendin: li ser kaydirokeke ku sedî nîşan dide nivîsandina 50 tê wateya %50. Ji bo hevsengiya deng (pan) dikarin Çep 30 an -30 binivîsin. Nirx di nav sînorên kaydirokê de tê girtin.",
@@ -272,7 +272,7 @@ const ku: GuideSection[] = [
       "Di taba Sticker de ev hene:",
       "• Hêmanên anîmasyonî: dilên bilind dibin, teqîna dil, konfetî, biriqîn, teqîn, tîr, ber bi jor ve bişemitîne, bişkoka aboneyê, tê barkirin, balona dinivîse, xêzkirina dor / binxêz, nîşana erê, jimartina paşve, barana dil û stêrkan, xelekên nabzê. Rengê hilbijartî bi kar tînin, dubare dibin û paşxaneya wan zelal e.",
       "• Anîmasyona Lottie têxe (.json): anîmasyonên ku ji malperên wekî LottieFiles hatine daxistin dike stîkerên zelal. Pelên bi îfadeyan (expression) nayên piştgirîkirin.",
-      "• Pakêtên stîkerên livok (CYBERGAH, AMEDSPOR), emojî, şekil û tîr, û etîketên wekî NÛ, ZINDÎ, DAXISTIN.",
+      "• Pakêtên stîkerên livok (CYBERGAH), emojî, şekil û tîr, û etîketên wekî NÛ, ZINDÎ, DAXISTIN.",
       "Li ser stîkerekê bitikînin da ku li xeta lêdanê were zêdekirin, an wê bikişînin ser rêçekê. Stîkerên livok di derxistinê de zelaliya xwe diparêzin. Heke hûn klîpê dirêj bikin, stîkerên dubare xwe dubare dikin.",
       "Taba Reng klîpên rengê sade zêde dike: ji bo paşxane, karta sernavê an binê nivîsê bikêr e.",
       "! Pelên Lottie tenê ji çavkaniyên ku hûn pê bawer in daxin. Bername kodê van pelan naxebitîne, tenê xêzkirinan bi kar tîne.",

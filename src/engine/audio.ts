@@ -169,6 +169,13 @@ export function hasGraph(el: HTMLMediaElement) {
   return graphs.has(el);
 }
 
+/** Seconds between a routed element's clock and what is heard (0 when it plays natively). */
+export function graphLag(el: HTMLMediaElement): number {
+  if (!ctx || !graphs.has(el)) return 0;
+  const lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+  return Number.isFinite(lag) ? Math.min(0.4, lag) : 0;
+}
+
 /** Resume after a user gesture (play). */
 export function resumeAudio() {
   if (ctx && ctx.state === "suspended") void ctx.resume().catch(() => {});
