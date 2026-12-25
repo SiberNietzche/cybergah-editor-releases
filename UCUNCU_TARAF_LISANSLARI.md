@@ -15,6 +15,8 @@ AMEDSPOR adı, logosu ve bu çıkartmalardaki görseller sahiplerine aittir ve p
 
 The Amedspor name, logo and the artwork in these stickers belong to their owners. The app includes them for fan use only. Ask the rights holder for permission before reusing, modifying or selling them.
 
+Android uygulamasında yer almaz / not included in the Android app.
+
 ## Yapay zekâ modelleri / AI models
 
 Modeller programla birlikte gelmez; yalnızca siz istediğinizde indirilir. İndirilen her dosyanın SHA-256 değeri denetlenir.
@@ -35,6 +37,7 @@ Dönüştürülmüş kopyalar / converted copies: https://huggingface.co/Seyfipo
 |---|---|---|
 | FFmpeg ve FFprobe 9.0.1, Windows (gyan.dev "full" derlemesi) | **GPL v3** | Ayrı programlar olarak `ffmpeg/` klasöründe dağıtılır. Lisans metni ve kaynak bağlantısı da aynı klasördedir. Kaynak: https://github.com/FFmpeg/FFmpeg · derleme: https://www.gyan.dev/ffmpeg/builds/ |
 | FFmpeg ve FFprobe 9.0.1, macOS ve Linux (`scripts/build-ffmpeg-desktop.sh` ile kaynaktan derlenir) | **GPL v3** | İçindeki kütüphaneler: x264 (GPL v2+), libvpx (BSD), LAME (LGPL v2), Opus (BSD), Vorbis (BSD), libwebp (BSD), whisper.cpp / ggml (MIT), nv-codec-headers (MIT, yalnızca Linux). Kaynak: https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz |
+| FFmpeg ve FFprobe 9.0.1, Android (`scripts/build-ffmpeg-android.sh` ile kaynaktan derlenir) | **GPL v3** | Ayrı programlar olarak APK / AAB içinde gelir. İçindeki kütüphaneler: x264 (GPL v2+), libvpx (BSD), LAME (LGPL v2), Opus, Ogg ve Vorbis (BSD). Lisans metni uygulamada: Hakkında › Lisanslar. Kaynak: https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz |
 | GStreamer eklentileri (yalnızca Linux AppImage) | LGPL v2.1+ | WebKitGTK'nin video oynatması için AppImage içinde gelir |
 | ONNX Runtime | MIT | çeviri ve vokal ayırma |
 | DirectML (`DirectML.dll`) | Microsoft DirectML lisansı (yeniden dağıtılabilir) | ekran kartı hızlandırma |
