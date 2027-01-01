@@ -48,11 +48,12 @@ shutil.copyfile(setup, os.path.join(tmp, name))
 shutil.copyfile(sig_path, os.path.join(tmp, name + '.sig'))
 names = [name, name + '.sig']
 
-# Linux and macOS packages. Updater artifacts: the AppImage (Linux) and the universal
-# .app.tar.gz (both Mac architectures); .deb and .dmg are for first installs.
+# Linux and macOS packages. Updater artifacts: the AppImage, the .deb (a deb install looks
+# for linux-x86_64-deb first and cannot install an AppImage) and the universal .app.tar.gz
+# (both Mac architectures); the .dmg is for first installs.
 extra = f'{root}/src-tauri/target/release-extra'
 KINDS = [('.AppImage', f'CYBERGAH-EDITOR_{version}_amd64.AppImage', ['linux-x86_64']),
-         ('.deb', f'CYBERGAH-EDITOR_{version}_amd64.deb', []),
+         ('.deb', f'CYBERGAH-EDITOR_{version}_amd64.deb', ['linux-x86_64-deb']),
          ('.app.tar.gz', f'CYBERGAH-EDITOR_{version}_universal.app.tar.gz', ['darwin-aarch64', 'darwin-x86_64']),
          ('.dmg', f'CYBERGAH-EDITOR_{version}_universal.dmg', [])]
 key = os.path.expanduser('~/.cybergah/updater.key')

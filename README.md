@@ -4,7 +4,7 @@
 
 <p align="center">
 Ücretsiz, açık kaynaklı, gizlilik odaklı video düzenleyici<br>
-Türkçe · Kurdî (Kurmancî) · English — Windows 10/11 · macOS 11+ · Linux
+Türkçe · Kurdî (Kurmancî) · English — Windows 10/11 · macOS 11+ · Linux · Android 7+
 </p>
 
 > 🇹🇷 Türkçe · [Kurdî (Kurmancî)](#kurdî-kurmancî) · [English](#english)
@@ -34,6 +34,7 @@ En son sürüm: **[Releases](../../releases/latest)** sayfası.
 | macOS 11+ (Apple Silicon ve Intel) | `CYBERGAH-EDITOR_<sürüm>_universal.dmg` | Tek dosya iki işlemci türünde de çalışır |
 | Linux (64 bit; Ubuntu 22.04+, Debian 12+, Mint 21+) | `CYBERGAH-EDITOR_<sürüm>_amd64.deb` | `sudo apt install ./CYBERGAH-EDITOR_<sürüm>_amd64.deb` |
 | Linux (her dağıtım) | `CYBERGAH-EDITOR_<sürüm>_amd64.AppImage` | `chmod +x` ile çalıştırılabilir yapıp açın |
+| Android 7.0+ (telefon ve tablet) | `CYBERGAH-EDITOR_<sürüm>_android.apk` | 64 ve 32 bit cihazlar için tek dosya |
 
 Her sürümde **`SHA256SUMS.txt`** bulunur. İndirdiğiniz dosyayı doğrulamak için şu komutu çalıştırın:
 `certutil -hashfile CYBERGAH-EDITOR_<sürüm>_x64-setup.exe SHA256` (macOS: `shasum -a 256 <dosya>`, Linux: `sha256sum <dosya>`). Çıkan değer listedekiyle aynı olmalıdır.
@@ -43,6 +44,10 @@ Her sürümde **`SHA256SUMS.txt`** bulunur. İndirdiğiniz dosyayı doğrulamak 
 Program şu an ücretli bir kod imzalama sertifikasıyla imzalanmadığı için Windows ilk açılışta uyarabilir. Uyarı **"Windows bilgisayarınızı korudu"** diye çıkarsa önce **Ek bilgi**'ye, sonra **Yine de çalıştır**'a tıklayın.
 
 **macOS:** `.dmg` dosyasını açıp uygulamayı **Uygulamalar** klasörüne sürükleyin. Apple'ın ücretli geliştirici imzası olmadığı için ilk açılışta macOS uygulamayı engeller. **Sistem Ayarları → Gizlilik ve Güvenlik** bölümünde en alttaki **Yine de Aç** düğmesine tıklayın. Bunu yalnızca bir kez yapmanız gerekir. Yine açılmazsa Terminal'de şu komutu çalıştırın: `xattr -dr com.apple.quarantine "/Applications/CYBERGAH EDİTÖR.app"`.
+
+**Android:** `.apk` dosyasını telefona indirip açın. Telefon sorarsa tarayıcınıza **bilinmeyen uygulama yükleme** izni verin. Uygulama siyah kalırsa ya da uyarı gösterirse Google Play'den **Android System WebView** ve **Chrome**'u güncelleyin.
+
+Android sürümünün dokunmaya göre hazırlanmış kendi arayüzü ve kılavuzu vardır. Otomatik altyazı, çevrimdışı çeviri, yapay zekâ ile vokal ayırma ve AMEDSPOR çıkartmaları bu sürümde yoktur. Kendini güncellemez: yeni sürümü buradan indirip üzerine kurun.
 
 ## Güncellemeler
 
@@ -91,6 +96,8 @@ Güncelleme imza anahtarı depoda yoktur. Kendi derlemeniz için `npx tauri sign
 
 Testler: `cd src-tauri && cargo test --release --lib`. Gerçek FFmpeg ile uçtan uca testler için `-- --ignored` ekleyin.
 
+**Android:** kaynak kodu [`android`](../../tree/android) dalındadır. Önce WSL'de `scripts/build-ffmpeg-android.sh`, sonra Git Bash'te `scripts/build-android.sh` çalıştırılır (Android SDK, NDK ve kendi imza anahtarınız gerekir).
+
 ## Lisans
 
 Kaynak kod **MIT** lisanslıdır: [LICENSE](LICENSE).
@@ -116,7 +123,7 @@ Program ile ilgili iletişim için X'te **[@seyfi_polat21](https://x.com/seyfi_p
 - Derxistin: MP4, WebM, MOV (ProRes), GIF, MP3, WAV, heta 4K, bi kerta grafîkê.
 - Di nav bernameyê de rêbera 30 beşî.
 
-**Daxistin:** ji rûpela **[Releases](../../releases/latest)** pela `CYBERGAH-EDITOR_<guherto>_x64-setup.exe` (Windows), `_universal.dmg` (macOS) an `_amd64.deb` / `_amd64.AppImage` (Linux) daxin. Heke Windows hişyarî bide, pêşî **Zêdetir agahî** û paşê **Dîsa jî bixebitîne** bitikînin. Li macOS: **Mîhengên Pergalê → Nepenîtî û Ewlehî → Dîsa jî Veke**.
+**Daxistin:** ji rûpela **[Releases](../../releases/latest)** pela `CYBERGAH-EDITOR_<guherto>_x64-setup.exe` (Windows), `_universal.dmg` (macOS) an `_amd64.deb` / `_amd64.AppImage` (Linux) an `_android.apk` (Android 7+) daxin. Heke Windows hişyarî bide, pêşî **Zêdetir agahî** û paşê **Dîsa jî bixebitîne** bitikînin. Li macOS: **Mîhengên Pergalê → Nepenîtî û Ewlehî → Dîsa jî Veke**.
 
 **Nûkirin:** bername nûkirinên îmzekirî bixwe nîşan dide. Bêyî erêkirina we tiştek nayê daxistin.
 
@@ -134,9 +141,10 @@ Program ile ilgili iletişim için X'te **[@seyfi_polat21](https://x.com/seyfi_p
 - Export to MP4 (with GPU acceleration), WebM, ProRes MOV, GIF, MP3 and WAV, from 480p to 4K, with a cover image that social networks show.
 - A 30-chapter illustrated guide inside the app. The interface is in Turkish, Kurmanji and English.
 
-- **Download:** see [Releases](../../releases/latest): Windows `CYBERGAH-EDITOR_<version>_x64-setup.exe`, macOS 11+ (Apple silicon and Intel) `_universal.dmg`, Linux `_amd64.deb` (Ubuntu 22.04+, Debian 12+) or `_amd64.AppImage`. Check them against `SHA256SUMS.txt`.
+- **Download:** see [Releases](../../releases/latest): Windows `CYBERGAH-EDITOR_<version>_x64-setup.exe`, macOS 11+ (Apple silicon and Intel) `_universal.dmg`, Linux `_amd64.deb` (Ubuntu 22.04+, Debian 12+) or `_amd64.AppImage`, Android 7.0+ `_android.apk`. Check them against `SHA256SUMS.txt`.
 - **Unsigned build:** if Windows SmartScreen warns, click *More info*, then *Run anyway*. On macOS, open *System Settings → Privacy & Security* and click *Open Anyway* (or run `xattr -dr com.apple.quarantine "/Applications/CYBERGAH EDİTÖR.app"`).
-- **Updates:** the app checks this repository's latest release at start-up. Updates are signed and are only installed when you agree.
+- **Android:** one APK for 64-bit and 32-bit phones, with its own touch interface. Automatic subtitles, offline translation, AI vocal separation and the AMEDSPOR stickers are not included, and it does not update itself: install the new APK over the old one. Source: the [`android`](../../tree/android) branch.
+- **Updates:** the desktop app checks this repository's latest release at start-up. Updates are signed and are only installed when you agree.
 - **Privacy:** the app connects only to download the AI models you ask for, to check for updates, and to open links you click. See [GIZLILIK.md](GIZLILIK.md).
 - **Build from source:**
   - Run `npm ci && npm run app:build`.

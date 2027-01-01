@@ -1,7 +1,7 @@
 {
   "name": "kurgu-studio",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "CYBERGAH EDITOR - desktop video editor built with Rust + Tauri",
   "type": "module",
   "license": "MIT",

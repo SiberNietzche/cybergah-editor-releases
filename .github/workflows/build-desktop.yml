@@ -151,7 +151,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
-            build-essential cmake nasm pkg-config zlib1g-dev xdg-utils file
+            build-essential cmake nasm pkg-config zlib1g-dev xdg-utils file \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav libblas3
+          # ^ the AppImage bundles the GStreamer plugins found here: without -bad and -libav
+          #   it could not play H.264 in the preview on systems that lack them.
       - id: cache
         uses: actions/cache@v4
         with:
