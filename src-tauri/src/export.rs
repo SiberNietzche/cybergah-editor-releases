@@ -281,6 +281,19 @@ fn even(v: f64) -> u32 {
     r + (r % 2)
 }
 
+/// When a layer is on screen: from the frame at `a` up to, not including, the frame at `b`.
+/// FFmpeg's frame times are a hair off the real ones (frame 414 at 30 fps is
+/// 13.799999999999999 s), so an exact limit dropped a clip's first frame: one black
+/// frame at the cut. A millisecond is far less than a frame and far more than the error.
+fn shown(a: f64, b: f64) -> String {
+    format!("between(t,{},{})", n((a - 0.001).max(0.0)), n(b - 0.001))
+}
+
+/// Moves a layer to its start, on or just before that frame (never after: see `shown`).
+fn layer_start(at: f64) -> String {
+    format!("setpts=PTS+round({:.6}/TB)", (at - 0.0001).max(0.0))
+}
+
 /// `#rrggbb` / `#rrggbbaa` -> FFmpeg colour literal.
 fn ff_color(c: &str) -> String {
     let hex = c.trim().trim_start_matches('#');
@@ -1203,7 +1216,10 @@ fn local_fades(fades: &[(bool, f64, f64)], t0: f64, audio: bool) -> Vec<String> 
     }
     for (fade_in, st, d) in fades {
         let t = if *fade_in { "in" } else { "out" };
-        v.push(format!("{fade}=t={t}:st={}:d={}{alpha}", n(base + st.max(0.0)), n(*d)));
+        // Sound going down along a straight line seems to last only its final seconds: squared
+        // (fadeGain in render.ts plays the same).
+        let curve = if audio && !*fade_in { ":curve=qua" } else { "" };
+        v.push(format!("{fade}=t={t}:st={}:d={}{alpha}{curve}", n(base + st.max(0.0)), n(*d)));
     }
     if shift > 1e-9 {
         v.push(format!("{pts}=PTS-{}/TB", n(shift)));
@@ -1234,6 +1250,9 @@ fn still_loop(dur: f64, fps: f64) -> Vec<String> {
     let frames = (dur * fps).ceil() as u64 + 1;
     vec![
         format!("loop=loop={frames}:size=1"),
+        // A picture comes in with 1/25 s steps: its copies would sit unevenly at 30 fps
+        // (a zooming photo stutters, a transition is a frame off).
+        "settb=AVTB".into(),
         format!("setpts=N/({})/TB", n(fps)),
         format!("trim=duration={}", n(dur)),
     ]
@@ -1289,6 +1308,10 @@ pub fn build_args(
     let mut audio_labels: Vec<String> = Vec::new();
 
     let mut push_input = |args: &mut Vec<String>, extra: Vec<String>| -> usize {
+        // Decoder threads each hold whole frames (see `X264_LOW_MEMORY`).
+        if cfg!(target_os = "android") {
+            args.extend(s(&["-threads", "2"]));
+        }
         args.extend(extra);
         inputs += 1;
         inputs - 1
@@ -1392,9 +1415,8 @@ pub fn build_args(
                 graph.push(format!("[{base}]split[ek{l}][ef{l}]"));
                 graph.push(format!("[ef{l}]{}[eo{l}]", fc.join(",")));
                 graph.push(format!(
-                    "[ek{l}][eo{l}]overlay=x='(main_w-overlay_w)/2{ex}':y='(main_h-overlay_h)/2{ey}':format=rgb:enable='between(t,{},{})'[{next}]",
-                    n(start_out),
-                    n(start_out + dur)
+                    "[ek{l}][eo{l}]overlay=x='(main_w-overlay_w)/2{ex}':y='(main_h-overlay_h)/2{ey}':format=rgb:enable='{}'[{next}]",
+                    shown(start_out, start_out + dur)
                 ));
                 base = next;
                 layer += 1;
@@ -1475,14 +1497,13 @@ pub fn build_args(
                                 bc.extend([fill, blur, "format=rgba".into()]);
                             }
                             bc.extend(fades_and_opacity(clip, -head, &[]));
-                            bc.push(format!("setpts=PTS+{}/TB", n(start_out)));
+                            bc.push(layer_start(start_out));
                             let bl = format!("bg{layer}");
                             graph.push(format!("[{bidx}:v]{}[{bl}]", bc.join(",")));
                             let next = format!("base{}", layer + 1);
                             graph.push(format!(
-                                "[{base}][{bl}]overlay=x=0:y=0:eof_action=pass:format=rgb:enable='between(t,{},{})'[{next}]",
-                                n(start_out),
-                                n(start_out + dur)
+                                "[{base}][{bl}]overlay=x=0:y=0:eof_action=pass:format=rgb:enable='{}'[{next}]",
+                                shown(start_out, start_out + dur)
                             ));
                             base = next;
                             layer += 1;
@@ -1498,13 +1519,12 @@ pub fn build_args(
                             )];
                             bc.push("format=rgba".into());
                             bc.extend(fades_and_opacity(clip, -head, &[]));
-                            bc.push(format!("setpts=PTS+{}/TB", n(start_out)));
+                            bc.push(layer_start(start_out));
                             graph.push(format!("{}[{bl}]", bc.join(",")));
                             let next = format!("base{}", layer + 1);
                             graph.push(format!(
-                                "[{base}][{bl}]overlay=x=0:y=0:eof_action=pass:format=rgb:enable='between(t,{},{})'[{next}]",
-                                n(start_out),
-                                n(start_out + dur)
+                                "[{base}][{bl}]overlay=x=0:y=0:eof_action=pass:format=rgb:enable='{}'[{next}]",
+                                shown(start_out, start_out + dur)
                             ));
                             base = next;
                             layer += 1;
@@ -1769,7 +1789,7 @@ pub fn build_args(
                         chain.extend(transition_filters(kind, d, clip.transition_in.as_ref().and_then(|t| t.expr.as_deref()).filter(|e| crate::project::safe_expr(e))));
                     }
                     chain.extend(dyn_scale);
-                    chain.push(format!("setpts=PTS+{}/TB", n(start_out)));
+                    chain.push(layer_start(start_out));
                     let lbl = format!("l{layer}");
                     graph.push(format!("[{src_label}]{}[{lbl}]", chain.join(",")));
 
@@ -1848,9 +1868,8 @@ pub fn build_args(
                     let y = format!("(main_h-overlay_h)/2+({}){cy}{sy}{ey}{oy}{ky}{zy}{my}", n(ty));
                     let next = format!("base{}", layer + 1);
                     graph.push(format!(
-                        "[{base}][{lbl}]overlay=x='{x}':y='{y}':eof_action=pass:format=rgb:enable='between(t,{},{})'[{next}]",
-                        n(start_out),
-                        n(start_out + render_dur)
+                        "[{base}][{lbl}]overlay=x='{x}':y='{y}':eof_action=pass:format=rgb:enable='{}'[{next}]",
+                        shown(start_out, start_out + render_dur)
                     ));
                     base = next;
                     layer += 1;
@@ -2087,7 +2106,12 @@ pub fn build_args(
                 }
                 // Apple's encoder has no CRF: quality is a 1-100 scale, `-q:v`.
                 "h264_videotoolbox" => v.extend(s(&["-c:v", "h264_videotoolbox", "-q:v", &crf(70, 60, 50).to_string(), "-allow_sw", "1", "-pix_fmt", "yuv420p"])),
-                _ => v.extend(s(&["-c:v", "libx264", "-preset", X264_PRESET, "-crf", &crf(18, 22, 27).to_string()])),
+                _ => {
+                    v.extend(s(&["-c:v", "libx264", "-preset", X264_PRESET, "-crf", &crf(18, 22, 27).to_string()]));
+                    if cfg!(target_os = "android") {
+                        v.extend(s(&X264_LOW_MEMORY));
+                    }
+                }
             }
             v.extend(s(&["-r", &n(fps)]));
             a.extend(s(&["-c:a", "aac", "-b:a", "192k"]));
@@ -2218,6 +2242,11 @@ fn run_export_pass(
 /// Phones encode several times slower: a faster preset there, at the same quality setting.
 const X264_PRESET: &str = if cfg!(target_os = "android") { "veryfast" } else { "medium" };
 
+/// Phones: all cores work on one frame instead of each on its own. By default a 4K
+/// export held 1.6-2 GB, and Android closes an app that takes that much; this takes
+/// about half, at the same speed and file size.
+const X264_LOW_MEMORY: [&str; 2] = ["-x264-params", "sliced-threads=1:sync-lookahead=0:rc-lookahead=10"];
+
 /// Most picture layers one FFmpeg run renders before the edit is split in time.
 /// Every layer's filter chain is built up front and keeps its frames for the whole
 /// run: a 4 min slideshow of 41 photos took 10 GB and sat at 0 % on smaller PCs.
@@ -2250,17 +2279,24 @@ pub fn plan_parts(project: &Project, settings: &ExportSettings) -> Vec<(f64, f64
     if layers.len() <= PART_LAYERS + 2 {
         return whole;
     }
-    // Times a cut must avoid: transitions (both pictures on screen, the outgoing one
+    // A cut must stay away from transitions (both pictures on screen, the outgoing one
     // drawn past its end), the first moments of a clip (entry flash, held first
-    // frame of a centred transition) and the edges themselves.
-    let mut avoid: Vec<(f64, f64)> = Vec::new();
-    for c in &layers {
+    // frame of a centred transition) and clip edges that fall between two frames.
+    // Exactly on a plain edge it is fine: fast edits of half-second clips have no
+    // other place, and rendered whole they took over 3 GB.
+    let safe_for = |c: &Clip, t: f64| {
         let d = c.transition_in.as_ref().map(|t| t.duration).unwrap_or(0.0).max(0.0);
-        avoid.push((c.start - d - c.v_lead.max(0.0) - 0.1, c.start + d.max(1.0) + c.v_hold.max(0.0) + 0.1));
-        avoid.push((c.end() - 0.1, c.end() + 0.1));
-    }
-    let safe = |t: f64| !avoid.iter().any(|(a, b)| t > *a && t < *b);
-    let count = |a: f64, b: f64| layers.iter().filter(|c| c.start < b && c.end() > a).count();
+        let plain = d <= 0.0 && c.v_lead <= 0.0 && c.v_hold <= 0.0;
+        if (t - c.end()).abs() < 1e-6 || (plain && (t - c.start).abs() < 1e-6) {
+            return true;
+        }
+        let entry = if c.effect.is_some() { d.max(1.0) } else { d };
+        let inside = |a: f64, b: f64| t > a && t < b;
+        // Over before the cut: only its end matters.
+        !(inside(c.start - 0.1, (c.start + entry + c.v_hold.max(0.0) + 0.1).min(c.end())) || inside(c.end() - 0.1, c.end() + 0.1))
+    };
+    let safe = |t: f64| layers.iter().all(|c| safe_for(c, t));
+    let count = |a: f64, b: f64| layers.iter().filter(|c| c.start < b - 1e-6 && c.end() > a + 1e-6).count();
     let step = 1.0 / fps;
     let mut parts = Vec::new();
     let mut from = rs;
@@ -3154,8 +3190,8 @@ mod tests {
         // video clip source span = 4s * speed 2
         assert!(b.args.windows(2).any(|w| w[0] == "-t" && w[1] == "8.05"));
         // text layer is overlaid last (on top)
-        let text_pos = g.find("between(t,1,3)").unwrap();
-        let video_pos = g.find("between(t,0,4)").unwrap();
+        let text_pos = g.find("between(t,0.999,2.999)").unwrap();
+        let video_pos = g.find("between(t,0,3.999)").unwrap();
         assert!(text_pos > video_pos);
         assert!(b.args.contains(&"libx264".to_string()));
     }
@@ -3419,7 +3455,7 @@ mod tests {
         let g = graph_of(&p);
         // The picture holds its first frame until the footage starts, from 0.7 s on the timeline.
         assert!(g.contains("tpad=start_mode=clone:start_duration=0.2"), "{g}");
-        assert!(g.contains("setpts=PTS+0.7/TB"), "{g}");
+        assert!(g.contains("setpts=PTS+round(0.699900/TB)"), "{g}");
         // The sound starts at the cut (1 s) from the original in point.
         assert!(g.contains("adelay=delays=1000:all=1"), "{g}");
         assert!(g.contains("atrim=duration=3,"), "{g}");
@@ -3574,7 +3610,7 @@ mod tests {
         // The previous clip gets a frozen tail under the incoming one.
         let g = graph_of(&with_transition("fade"));
         assert!(g.contains("tpad=stop_mode=clone:stop_duration="), "{g}");
-        assert!(g.contains("between(t,0,4.5)"), "{g}");
+        assert!(g.contains("between(t,0,4.499)"), "{g}");
         assert!(g.contains("fade=t=in:st=0:d=0.5:alpha=1"), "{g}");
         // The outgoing tail is shaded so the fade shows even on identical footage.
         assert!(g.contains("eq=brightness='-0.4*min(1,max(0,(t-"), "{g}");
@@ -3705,7 +3741,7 @@ mod tests {
         let g = graph_of(&with_effect_layer("pixelate"));
         assert!(g.contains("split[ek"), "{g}");
         assert!(g.contains("pixelize=w="), "{g}");
-        assert!(g.contains("enable='between(t,1,3)'"), "{g}");
+        assert!(g.contains("enable='between(t,0.999,2.999)'"), "{g}");
         let g = graph_of(&with_effect_layer("glow"));
         assert!(g.contains("blend=all_mode=screen"), "{g}");
         let g = graph_of(&with_transition("clock"));
@@ -4419,6 +4455,61 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    /// A fast edit (half-second clips, hard cuts, a few transitions and effects) is cut
+    /// into small pieces, and they look exactly like the edit rendered in one run.
+    #[test]
+    #[ignore]
+    fn e2e_split_fast_cuts() {
+        // 14 frames: most cuts fall on times with endless decimals.
+        const LEN: f64 = 14.0 / 30.0;
+        let t = tools().expect("ffmpeg required");
+        let dir = std::env::temp_dir().join("kurgu-e2e-fast");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (photo, clip) = (dir.join("big.jpg"), dir.join("v.mp4"));
+        mk(t, &photo, &["-f", "lavfi", "-i", "testsrc2=s=1500x1000", "-frames:v", "1"]);
+        mk(t, &clip, &["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=20", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+        let clips: Vec<_> = (0..40)
+            .map(|i| {
+                let mut c = serde_json::json!({ "id": format!("c{i}"), "kind": "media", "mediaId": if i % 2 == 0 { "big" } else { "v" },
+                    "start": i as f64 * LEN, "duration": LEN, "inPoint": if i % 2 == 0 { 0.0 } else { i as f64 * 0.3 } });
+                match i % 10 {
+                    3 => c["transitionIn"] = serde_json::json!({ "type": "fade", "duration": 0.3 }),
+                    6 => c["effect"] = serde_json::json!({ "type": "flash", "intensity": 0.8 }),
+                    8 => c["effect"] = serde_json::json!({ "type": "zoom-in", "intensity": 0.8 }),
+                    _ => {}
+                }
+                c
+            })
+            .collect();
+        let p: Project = serde_json::from_value(serde_json::json!({
+            "id": "p", "name": "Fast", "settings": { "width": 640, "height": 360, "fps": 30, "background": "#000000" },
+            "media": [{ "id": "big", "name": "b", "path": photo, "kind": "image", "duration": 0, "width": 1500, "height": 1000, "fps": 0, "hasAudio": false, "hasVideo": true },
+                      { "id": "v", "name": "v", "path": clip, "kind": "video", "duration": 20, "width": 640, "height": 360, "fps": 30, "hasAudio": false, "hasVideo": true }],
+            "tracks": [{ "id": "v", "kind": "video", "name": "V", "clips": clips }]
+        }))
+        .unwrap();
+        let mut st = settings(Format::Mp4);
+        (st.width, st.height) = (640, 360);
+        let parts = plan_parts(&p, &st);
+        println!("parts: {parts:?}");
+        assert!(parts.len() >= 5 && parts.iter().all(|(a, b)| b - a < 7.0), "{parts:?}");
+        let (whole, split) = (dir.join("whole.mp4"), dir.join("split.mp4"));
+        let b = build_args(&p, &st, &HashMap::new(), &whole.display().to_string(), &[]).unwrap();
+        let gf = graph_file(&b);
+        assert!(run_timed(&t.ffmpeg, &gf.1, b.duration, b.fps, &whole).status.success());
+        export_like_app(&p, &st, &HashMap::new(), &split, &[]).unwrap();
+        let o = command(&t.ffmpeg).args(["-hide_banner", "-i"]).arg(&whole).arg("-i").arg(&split).args(["-lavfi", "psnr", "-f", "null", "-"]).output().unwrap();
+        let log = String::from_utf8_lossy(&o.stderr).to_string();
+        let min: f64 = log.rsplit("min:").next().unwrap().split_whitespace().next().unwrap().replace("inf", "99").parse().unwrap();
+        println!("worst frame: {min} dB");
+        for f in [&whole, &split] {
+            let o = command(&t.ffmpeg).args(["-hide_banner", "-i"]).arg(f).args(["-vf", "blackframe=amount=90:threshold=24", "-f", "null", "-"]).output().unwrap();
+            let log = String::from_utf8_lossy(&o.stderr).to_string();
+            assert!(!log.contains("pblack:"), "black frame at a cut: {log}");
+        }
+        assert!(min > 30.0, "{log}");
     }
 
     /// The app's export pipeline without the UI: returns Err(log) on failure.

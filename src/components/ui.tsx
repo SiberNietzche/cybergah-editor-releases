@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { isPhone } from "../lib/phone";
 
 export function IconButton({
   icon,
@@ -50,6 +51,7 @@ export function Slider({
   unit = "",
   parse,
   maxInput,
+  onOver,
 }: {
   label: string;
   value: number;
@@ -64,6 +66,8 @@ export function Slider({
   parse?: (text: string) => number | null;
   /** Highest value the number box accepts, when typing past the slider's end makes sense. */
   maxInput?: number;
+  /** Called when a typed number was above the highest accepted value and got cut to it. */
+  onOver?: () => void;
 }) {
   const [text, setText] = useState<string | null>(null);
   const shown = format ? format(value) : String(Math.round(value * 100) / 100);
@@ -87,7 +91,11 @@ export function Slider({
       <input
         className="num"
         value={text ?? shown + unit}
-        onFocus={() => setText(shown)}
+        inputMode={min >= 0 ? "decimal" : undefined}
+        placeholder={shown}
+        // A finger can't easily replace the old number (typing 10 into 0.00 gave 100.00):
+        // on a phone the box starts empty, and left empty it changes nothing.
+        onFocus={() => setText(isPhone() ? "" : shown)}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => {
           const typed = text ?? "";
@@ -99,7 +107,10 @@ export function Slider({
             const [a, b] = readoutScale(format, min, max);
             v = n === null ? null : (n - b) / a;
           }
-          if (v !== null && Number.isFinite(v)) onChange(Math.min(maxInput ?? max, Math.max(min, v)));
+          if (v !== null && Number.isFinite(v)) {
+            onChange(Math.min(maxInput ?? max, Math.max(min, v)));
+            if (v > (maxInput ?? max) + 0.01) onOver?.();
+          }
           setText(null);
         }}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}

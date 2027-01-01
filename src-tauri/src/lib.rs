@@ -423,16 +423,43 @@ fn frames_begin(app: AppHandle, tag: String) -> AppResult<String> {
     frames::begin(&cache_dir(&app)?, &tag)
 }
 
-/// Writes one PNG frame. Raw body = the PNG; headers `x-id` (frame set) and `x-index`.
+/// Writes one PNG frame. Raw body = the PNG, or `{ png: <base64> }` on Android, where
+/// Tauri has no raw bodies; headers `x-id` (frame set) and `x-index`.
 #[tauri::command]
 fn frames_write(app: AppHandle, request: tauri::ipc::Request<'_>) -> AppResult<()> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(AppError::Other("expected raw PNG bytes".into()));
-    };
+    let bytes = frame_bytes(request.body())?;
     let h = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
     let id = h("x-id").ok_or_else(|| AppError::Other("missing x-id".into()))?;
     let index: u32 = h("x-index").and_then(|v| v.parse().ok()).ok_or_else(|| AppError::Other("missing x-index".into()))?;
-    frames::write(&cache_dir(&app)?, &id, index, bytes)
+    frames::write(&cache_dir(&app)?, &id, index, &bytes)
+}
+
+fn frame_bytes(body: &tauri::ipc::InvokeBody) -> AppResult<std::borrow::Cow<'_, [u8]>> {
+    use base64::Engine;
+    match body {
+        tauri::ipc::InvokeBody::Raw(bytes) => Ok(bytes.into()),
+        tauri::ipc::InvokeBody::Json(v) => {
+            let png = v.get("png").and_then(|p| p.as_str()).ok_or_else(|| AppError::Other("expected PNG bytes".into()))?;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(png)
+                .map_err(|e| AppError::Other(format!("bad PNG frame: {e}")))?;
+            Ok(bytes.into())
+        }
+    }
+}
+
+#[cfg(test)]
+mod frame_bytes_tests {
+    use super::frame_bytes;
+    use tauri::ipc::InvokeBody;
+
+    #[test]
+    fn raw_and_base64_give_the_same_bytes() {
+        let png = b"\x89PNG".to_vec();
+        assert_eq!(&*frame_bytes(&InvokeBody::Raw(png.clone())).unwrap(), &png[..]);
+        assert_eq!(&*frame_bytes(&InvokeBody::Json(serde_json::json!({ "png": "iVBORw==" }))).unwrap(), &png[..]);
+        assert!(frame_bytes(&InvokeBody::Json(serde_json::json!([137, 80]))).is_err());
+    }
 }
 
 #[tauri::command]
@@ -501,6 +528,7 @@ pub fn run() {
             }
             if let Ok(c) = app.path().app_cache_dir() {
                 frames::sweep(&c);
+                frames::sweep_exports(&c);
             }
             Ok(())
         })

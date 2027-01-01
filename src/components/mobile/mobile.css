@@ -883,10 +883,15 @@
 /* no hover on touch: the card's buttons are always there */
 .app.phone .card-actions {
   display: flex;
+  justify-content: flex-end;
+  left: 5px;
   opacity: 1;
 }
+/* three of them (pictures) are narrower instead of leaving the card */
 .app.phone .card-actions button {
-  width: 32px;
+  flex: 0 1 32px;
+  min-width: 0;
+  padding: 0;
   height: 32px;
 }
 .mb-ratios {

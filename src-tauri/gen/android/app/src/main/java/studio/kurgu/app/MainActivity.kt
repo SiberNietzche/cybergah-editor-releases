@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.View
 import android.view.WindowManager
@@ -85,6 +86,19 @@ class MainActivity : TauriActivity() {
         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: ""
     } catch (e: Exception) {
       ""
+    }
+
+    /** Deletes a file the save screen just made, only while it is still empty (the export was cancelled or failed). */
+    @JavascriptInterface
+    fun discardEmpty(uri: String) {
+      try {
+        val u = Uri.parse(uri)
+        if (!DocumentsContract.isDocumentUri(this@MainActivity, u)) return
+        val empty = contentResolver.openFileDescriptor(u, "r")?.use { it.statSize == 0L } ?: false
+        if (empty) DocumentsContract.deleteDocument(contentResolver, u)
+      } catch (e: Exception) {
+        // Not allowed there: the empty file stays.
+      }
     }
 
     /** Keeps the screen on while a video plays or is exported. */

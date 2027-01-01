@@ -70,7 +70,9 @@ export async function checkAutosave() {
 export function RestoreBanner() {
   const tr = useT();
   const project = useRestore((s) => s.project);
-  if (!project) return null;
+  // Never over an open window: it hid the export's progress.
+  const covered = useEditor((s) => !!s.dialog);
+  if (!project || covered) return null;
   const dismiss = () => useRestore.getState().set(null);
   return (
     <div className="restore-banner" role="status">

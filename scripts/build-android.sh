@@ -7,7 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-$LOCALAPPDATA/Android/Sdk}" NDK_HOME="${NDK_HOME:-$LOCALAPPDATA/Android/Sdk/ndk/29.0.14206865}"
 K="$USERPROFILE/.cybergah"; OUT=src-tauri/target/android; G=src-tauri/gen/android
-V=$(node -p "require('./package.json').version"); NAME="CYBERGAH-EDITOR_${V}"
+# The phone app has its own version: Google Play wants a higher one for every upload.
+V=$(node -p "require('./src-tauri/tauri.android.conf.json').version"); NAME="CYBERGAH-EDITOR_${V}"
 mark=$(mktemp); mkdir -p "$OUT"
 for t in "aarch64 aarch64-linux-android arm64-v8a" "armv7 armv7-linux-androideabi armeabi-v7a"; do
   read -r target triple abi <<< "$t"

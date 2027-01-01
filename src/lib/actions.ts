@@ -1,6 +1,6 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { confirmDialog } from "./confirm";
-import { AUDIO_FORMATS, api, errorMessage, pickedName, type ExportSettings } from "./api";
+import { AUDIO_FORMATS, api, discardEmpty, errorMessage, pickedName, type ExportSettings } from "./api";
 import { toSrt } from "./subtitles";
 import { toFcpxml } from "./fcpxml";
 import { AUDIO_EXT, IMAGE_EXT, MEDIA_EXT, VIDEO_EXT, uid } from "./util";
@@ -14,7 +14,7 @@ import { maskExportExpr } from "../engine/masks";
 import { centerTransitions, computeTails } from "../engine/transitions";
 import { hasTextAnim } from "../engine/textanim";
 import { hasMotion } from "../engine/motion";
-import { renderFrameSet } from "./frameset";
+import { renderFrameSet, type FrameJob } from "./frameset";
 import type { Clip } from "../types/project";
 import { forgetScrub, requestScrub } from "../engine/scrub";
 import { srcAt } from "../engine/speed";
@@ -436,8 +436,11 @@ export async function openProject() {
 export async function saveProject(saveAs = false) {
   const st = useEditor.getState();
   let path = st.filePath;
+  const picking = !path || saveAs;
   if (!path || saveAs) {
-    path = await save({ defaultPath: `${st.project.name}.kurgu`, filters: PROJECT_FILTER });
+    // Android: the address has no name in it; offer the one the opened file has.
+    const known = path?.startsWith("content://") ? pickedName(path).replace(/\.(kurgu|json)$/i, "") : "";
+    path = await save({ defaultPath: `${known || st.project.name}.kurgu`, filters: PROJECT_FILTER });
     if (!path) return false;
     // The backend writes projects only as .kurgu / .json files.
     if (!path.startsWith("content://") && !/\.(kurgu|json)$/i.test(path)) path = `${path}.kurgu`;
@@ -448,6 +451,12 @@ export async function saveProject(saveAs = false) {
     useEditor.getState().toast("success", t("project.saved"));
     return true;
   } catch (e) {
+    // Android lets the app only read a file picked with "open", and forgets a chosen
+    // place after a restart: ask where to save instead of failing.
+    if (!picking && path.startsWith("content://")) {
+      useEditor.getState().toast("info", t("project.pickPlace"));
+      return saveProject(true);
+    }
     useEditor.getState().toast("error", errorMessage(e));
     return false;
   }
@@ -492,7 +501,7 @@ export type SubtitleMode = "burn" | "soft" | "file";
 
 /** Feedback while the export is prepared in the page (text frames), before FFmpeg starts. */
 export type ExportPrep = {
-  /** Called once the destination is chosen, then after each text drawn: done of total. */
+  /** Called once the destination is chosen, then while texts are drawn: done (with a fraction) of total. */
   onPreparing?: (path: string, done: number, total: number) => void;
   /** True once the user cancelled: preparation stops and nothing is exported. */
   cancelled?: () => boolean;
@@ -561,11 +570,16 @@ export async function startExport(settings: ExportSettings, subMode: SubtitleMod
           if (c.kind !== "text") continue;
           if (prep.cancelled?.()) {
             for (const id of frameSets) void api.framesClear(id).catch(() => {});
+            discardEmpty(outputPath);
             return null;
           }
-          prep.onPreparing?.(outputPath, done++, texts.length);
+          const at = done++;
+          prep.onPreparing?.(outputPath, at, texts.length);
           if (textFramed(c, project.settings)) {
-            const id = await renderTextFrames(project, c, fps, tails.get(c.id)?.tail ?? 0);
+            const id = await renderTextFrames(project, c, fps, tails.get(c.id)?.tail ?? 0, {
+              onProgress: (n, of) => prep.onPreparing?.(outputPath, at + n / of, texts.length),
+              cancelled: prep.cancelled,
+            });
             frameSets.push(id);
             overlays.push({ clipId: c.id, frames: id });
           } else overlays.push({ clipId: c.id, pngBase64: await rasterizeText(project, c) });
@@ -574,11 +588,14 @@ export async function startExport(settings: ExportSettings, subMode: SubtitleMod
     }
     if (prep.cancelled?.()) {
       for (const id of frameSets) void api.framesClear(id).catch(() => {});
+      discardEmpty(outputPath);
       return null;
     }
     await api.exportStart({ project: withMotion(project), outputPath, settings, overlays });
   } catch (e) {
     for (const id of frameSets) void api.framesClear(id).catch(() => {});
+    discardEmpty(outputPath);
+    if (prep.cancelled?.()) return null;
     throw e;
   }
   return outputPath;
@@ -626,7 +643,7 @@ function textFramed(c: Clip, s: ProjectSettings): boolean {
 }
 
 /** Frames of an animated text clip at the export rate, from clip-local 0 (plus the tail under a following transition). */
-async function renderTextFrames(project: Project, clip: Clip, fps: number, tail: number): Promise<string> {
+async function renderTextFrames(project: Project, clip: Clip, fps: number, tail: number, job: Pick<FrameJob, "onProgress" | "cancelled">): Promise<string> {
   const { loadBundledFonts } = await import("./fonts");
   await loadBundledFonts();
   if (clip.text) {
@@ -651,6 +668,7 @@ async function renderTextFrames(project: Project, clip: Clip, fps: number, tail:
   const toast = useEditor.getState().toast;
   toast("info", t("export.textFrames"));
   return renderFrameSet({
+    ...job,
     tag: "text",
     width: W,
     height: H,

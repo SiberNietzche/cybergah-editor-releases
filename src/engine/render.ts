@@ -134,6 +134,20 @@ export function fadeAlpha(c: Clip, t: number): number {
   return Math.max(0, Math.min(1, a));
 }
 
+/**
+ * Loudness multiplier from the clip's fades. The fade-out is squared (`afade` curve "qua" in
+ * the export): a straight line sounds unchanged for most of its length, then drops at the end.
+ */
+export function fadeGain(c: Clip, t: number): number {
+  const local = t - c.start;
+  const rem = clipEnd(c) - t;
+  let a = 1;
+  if (c.fadeIn > 0 && local < c.fadeIn) a = Math.min(a, local / c.fadeIn);
+  a = Math.max(0, a);
+  if (c.fadeOut > 0 && rem < c.fadeOut) a *= (Math.max(0, rem) / c.fadeOut) ** 2;
+  return a;
+}
+
 export const isActive = (c: Clip, t: number) => t >= c.start && t < clipEnd(c);
 
 /** Callout shapes (arrows, boxes…) centred on the origin; sizes in project px × k. */

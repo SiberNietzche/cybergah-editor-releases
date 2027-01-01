@@ -4,7 +4,7 @@ import { fileUrl, isTauri } from "../lib/api";
 import { applyAudio, clipRangeGain, graphLag, resumeAudio } from "./audio";
 import { isPhone } from "../lib/phone";
 import { useEditor } from "../store/editor";
-import { fadeAlpha, isActive, renderFrame } from "./render";
+import { fadeGain, isActive, renderFrame } from "./render";
 import { centerTransitions, computeTails, soundClip } from "./transitions";
 import { speedAtSrc, srcAt } from "./speed";
 import { hasScrub, onScrubFrame, scrubFrame } from "./scrub";
@@ -651,7 +651,7 @@ export class PreviewEngine {
       // Sound only between the timeline cuts (a tail or a centred transition's lead is picture only).
       const audible = t >= sound.start && t < sound.start + sound.duration;
       const silent = track.muted || clip.volume <= 0 || !audible || preroll;
-      const level = silent ? 0 : clip.volume * fadeAlpha(sound, t) * clipRangeGain(sound, t);
+      const level = silent ? 0 : clip.volume * fadeGain(sound, t) * clipRangeGain(sound, t);
       // Sound settings (EQ, echo, pan, >100% volume) go through Web Audio.
       if (!(isTauri() && !PreviewEngine.corsBroken && applyAudio(el, clip, level))) {
         // Phones run a muted element on another clock, which jumps (~0.2 s) when its sound

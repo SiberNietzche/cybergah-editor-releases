@@ -1,6 +1,14 @@
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { MediaKind, Project } from "../types/project";
+import { isAndroid } from "./phone";
+
+function toBase64(bytes: Uint8Array): string {
+  let s = "";
+  // In pieces: one call with every byte overflows the argument limit.
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 
 export interface FfmpegStatus {
   available: boolean;
@@ -127,7 +135,8 @@ export const api = {
   // ---- frame sets (animated text for the export, animated elements) ----
   framesBegin: (tag: string) => invoke<string>("frames_begin", { tag }),
   framesWrite: (id: string, index: number, png: Uint8Array) =>
-    invoke<void>("frames_write", png, { headers: { "x-id": id, "x-index": String(index) } }),
+    // Tauri cannot send raw bytes on Android: base64 there.
+    invoke<void>("frames_write", isAndroid ? { png: toBase64(png) } : png, { headers: { "x-id": id, "x-index": String(index) } }),
   framesClear: (id: string) => invoke<void>("frames_clear", { id }),
   /** Encodes a frame set into a looping WebM sticker (VP9 + alpha); returns its path. */
   framesEncode: (id: string, fps: number, name: string) => invoke<string>("frames_encode", { id, fps, name }),
@@ -246,6 +255,11 @@ export function pickedName(path: string): string {
   if (!path.startsWith("content://")) return path.split(/[\\/]/).pop() ?? path;
   const host = (window as { KurguHost?: { displayName?: (uri: string) => string } }).KurguHost;
   return host?.displayName?.(path)?.trim() ?? "";
+}
+
+/** Android creates the chosen file at once: takes an export's still empty file away when nothing came of it. */
+export function discardEmpty(path: string) {
+  if (path.startsWith("content://")) (window as { KurguHost?: { discardEmpty?: (uri: string) => void } }).KurguHost?.discardEmpty?.(path);
 }
 
 /** Opens a web page in the user's browser (a new tab when running in a browser). */

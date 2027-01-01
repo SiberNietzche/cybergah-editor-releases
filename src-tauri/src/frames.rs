@@ -65,7 +65,24 @@ pub fn sweep(cache: &Path) {
             .ok()
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|age| age.as_secs() > 86_400);
-        if old {
+        // On a phone no other copy of the app can be using them.
+        if old || cfg!(target_os = "android") {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
+/// Exports cut short because the app was closed leave their work folder
+/// (`export-<pid>`, up to the whole video) in the cache. Phones run one copy of the
+/// app, so at start-up all of them are leftovers; on a computer another window may
+/// be exporting, so only old ones go.
+pub fn sweep_exports(cache: &Path) {
+    let Ok(rd) = std::fs::read_dir(cache) else { return };
+    let old = |e: &std::fs::DirEntry| e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 86_400);
+    for e in rd.flatten() {
+        let name = e.file_name();
+        let ours = name.to_str().and_then(|n| n.strip_prefix("export-")).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        if ours && (cfg!(target_os = "android") || old(&e)) {
             let _ = std::fs::remove_dir_all(e.path());
         }
     }
@@ -93,4 +110,31 @@ pub fn encode_webm(ffmpeg: &Path, cache: &Path, id: &str, fps: f64, out: &Path) 
         return Err(AppError::Other(format!("encoding failed: {}", String::from_utf8_lossy(&o.stderr).chars().take(400).collect::<String>())));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    #[test]
+    fn only_old_export_folders_go() {
+        let c = std::env::temp_dir().join(format!("kurgu-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&c);
+        for d in ["export-123", "export-124", "export-notes", "scrub"] {
+            std::fs::create_dir_all(c.join(d)).unwrap();
+        }
+        let two_days = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86_400);
+        let aged = |d: &str| {
+            let mut o = std::fs::OpenOptions::new();
+            o.read(true);
+            #[cfg(windows)]
+            std::os::windows::fs::OpenOptionsExt::custom_flags(o.write(true), 0x0200_0000); // folders need backup semantics
+            o.open(c.join(d)).unwrap().set_modified(two_days).unwrap();
+        };
+        for d in ["export-123", "export-notes", "scrub"] {
+            aged(d);
+        }
+        super::sweep_exports(&c);
+        let left = |d: &str| c.join(d).exists();
+        assert!(!left("export-123") && left("export-124") && left("export-notes") && left("scrub"));
+        let _ = std::fs::remove_dir_all(&c);
+    }
 }

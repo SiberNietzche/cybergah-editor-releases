@@ -183,8 +183,8 @@ export function AudioEditor() {
             }}
             format={(v) => (Math.abs(v) < 0.025 ? tr("audio.center") : `${v < 0 ? tr("audio.left") : tr("audio.right")} ${Math.round(Math.abs(v) * 100)}`)}
           />
-          <Slider label={tr("inspector.fadeIn")} value={clip.fadeIn} min={0} max={Math.min(10, clip.duration)} step={0.05} defaultValue={0} unit={tr("common.seconds")} onChange={(v) => up((c) => void (c.fadeIn = v), "fin")} format={(v) => v.toFixed(2)} />
-          <Slider label={tr("inspector.fadeOut")} value={clip.fadeOut} min={0} max={Math.min(10, clip.duration)} step={0.05} defaultValue={0} unit={tr("common.seconds")} onChange={(v) => up((c) => void (c.fadeOut = v), "fout")} format={(v) => v.toFixed(2)} />
+          <Slider label={tr("inspector.fadeIn")} value={clip.fadeIn} min={0} max={Math.max(0.05, clip.duration)} step={0.05} defaultValue={0} unit={tr("common.seconds")} onChange={(v) => up((c) => void (c.fadeIn = v), "fin")} format={(v) => v.toFixed(2)} onOver={() => useEditor.getState().toast("info", tr("inspector.fadeMax", { sec: clip.duration.toFixed(1) }))} />
+          <Slider label={tr("inspector.fadeOut")} value={clip.fadeOut} min={0} max={Math.max(0.05, clip.duration)} step={0.05} defaultValue={0} unit={tr("common.seconds")} onChange={(v) => up((c) => void (c.fadeOut = v), "fout")} format={(v) => v.toFixed(2)} onOver={() => useEditor.getState().toast("info", tr("inspector.fadeMax", { sec: clip.duration.toFixed(1) }))} />
         </Section>
 
         <Section title={tr("audio.section.ranges")}>
@@ -447,7 +447,7 @@ function WaveView({ clip, sel, onSel }: { clip: Clip; sel: [number, number] | nu
         // Show the fades in the drawing too.
         let f = rangeGainAt(clip.volumeRanges, (t0 + t1) / 2);
         if (clip.fadeIn > 0 && tl < clip.fadeIn) f *= tl / clip.fadeIn;
-        if (clip.fadeOut > 0 && clip.duration - tl < clip.fadeOut) f = Math.min(f, (clip.duration - tl) / clip.fadeOut);
+        if (clip.fadeOut > 0 && clip.duration - tl < clip.fadeOut) f *= ((clip.duration - tl) / clip.fadeOut) ** 2;
         const h = Math.max(1, Math.min(1, p * vol * f) * (H - 8));
         g.fillStyle = p * vol * f > 1 ? "#ff6b5f" : col;
         g.globalAlpha = 0.85;

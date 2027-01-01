@@ -5,7 +5,7 @@ import { Modal, Segmented } from "./ui";
 import { Icon } from "./Icon";
 import { keepAwake } from "../lib/awake";
 import { usePhone } from "../lib/phone";
-import { AUDIO_FORMATS, SOFT_SUB_FORMATS, api, errorMessage, type ExportDone, type ExportFormat, type ExportProgress, type ExportSettings } from "../lib/api";
+import { AUDIO_FORMATS, SOFT_SUB_FORMATS, api, discardEmpty, errorMessage, type ExportDone, type ExportFormat, type ExportProgress, type ExportSettings } from "../lib/api";
 import { exportFcpxml, startExport, type SubtitleMode } from "../lib/actions";
 import { clipFramePath } from "../lib/frames";
 import { fileUrl } from "../lib/api";
@@ -94,7 +94,8 @@ export function ExportDialog() {
   const [quality, setQuality] = useState<ExportSettings["quality"]>("high");
   const [encoder, setEncoder] = useState("auto");
   const [phase, setPhase] = useState<Phase>({ kind: "setup" });
-  const prepCancelled = useRef(false);
+  /** The preparation under way; a new export gets its own, so a cancelled one stays cancelled. */
+  const prepRun = useRef({ cancelled: false });
   const [preset, setPreset] = useState<string>("project");
   const [subMode, setSubMode] = useState<SubtitleMode>("burn");
   const [loudness, setLoudnessRaw] = useState<number | null>(() => {
@@ -151,6 +152,7 @@ export function ExportDialog() {
         useEditor.getState().toast("info", tr("export.fallback"));
       }),
       api.onExportDone((result) => {
+        if (!result.ok) discardEmpty(result.outputPath);
         setPhase({ kind: "done", result });
         const st = useEditor.getState();
         if (result.ok) st.toast("success", tr("export.done"));
@@ -169,7 +171,8 @@ export function ExportDialog() {
   const outAspectDiffers = Math.abs(outW / outH - pw / ph) > 0.01;
   const go = async () => {
     if (phase.kind !== "setup") return;
-    prepCancelled.current = false;
+    const run = { cancelled: false };
+    prepRun.current = run;
     try {
       const whole = range === "all" || !ranges[range];
       const path = await startExport(
@@ -189,12 +192,12 @@ export function ExportDialog() {
         {
           // Show the progress view as soon as the destination is chosen: drawing
           // animated text can take a while before FFmpeg reports anything.
-          onPreparing: (p, done, total) => setPhase({ kind: "running", path: p, p: null, prep: { done, total } }),
-          cancelled: () => prepCancelled.current,
+          onPreparing: (p, done, total) => !run.cancelled && setPhase({ kind: "running", path: p, p: null, prep: { done, total } }),
+          cancelled: () => run.cancelled,
         },
       );
       // Cancelled just as FFmpeg was being started: stop it; its "done" event follows.
-      if (path && prepCancelled.current) void api.exportCancel();
+      if (path && run.cancelled) void api.exportCancel();
       if (path) setPhase((ph) => (ph.kind === "running" ? { kind: "running", path, p: ph.p } : { kind: "running", path, p: null }));
       else setPhase((ph) => (ph.kind === "running" && !ph.p ? { kind: "setup" } : ph));
     } catch (e) {
@@ -212,7 +215,7 @@ export function ExportDialog() {
   const phone = usePhone();
   const [more, setMore] = useState(false);
   const full = !phone || more;
-  const pct = running && phase.p ? Math.round(phase.p.progress * 100) : 0;
+  const pct = !running ? 0 : phase.p ? Math.round(phase.p.progress * 100) : phase.prep?.total ? Math.floor((phase.prep.done / phase.prep.total) * 100) : 0;
 
   return (
     <Modal title={tr("export.title")} onClose={running ? () => {} : close} width={520}>
@@ -390,7 +393,7 @@ export function ExportDialog() {
           <p>
             {phase.prep
               ? phase.prep.total > 0
-                ? tr("export.preparingText", { done: phase.prep.done, total: phase.prep.total })
+                ? tr("export.preparingText", { done: Math.min(phase.prep.total, Math.floor(phase.prep.done) + 1), total: phase.prep.total })
                 : tr("export.preparing")
               : phase.p?.measuring
                 ? tr("export.measuring")
@@ -411,7 +414,7 @@ export function ExportDialog() {
               className="btn danger"
               onClick={() => {
                 if (phase.prep) {
-                  prepCancelled.current = true;
+                  prepRun.current.cancelled = true;
                   setPhase({ kind: "setup" });
                 } else void api.exportCancel();
               }}

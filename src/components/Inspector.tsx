@@ -229,8 +229,8 @@ export function Inspector({ only }: { only?: InspectorPart[] } = {}) {
             </div>
           )}
           {!only && speedSlider}
-          <Slider label={tr("inspector.fadeIn")} value={clip.fadeIn} min={0} max={Math.max(0.05, clip.duration)} step={0.05} defaultValue={0} unit={sec} onChange={(v) => up((c) => void (c.fadeIn = v), "fin")} format={(v) => v.toFixed(2)} />
-          <Slider label={tr("inspector.fadeOut")} value={clip.fadeOut} min={0} max={Math.max(0.05, clip.duration)} step={0.05} defaultValue={0} unit={sec} onChange={(v) => up((c) => void (c.fadeOut = v), "fout")} format={(v) => v.toFixed(2)} />
+          <Slider label={tr("inspector.fadeIn")} value={clip.fadeIn} min={0} max={Math.max(0.05, clip.duration)} step={0.05} defaultValue={0} unit={sec} onChange={(v) => up((c) => void (c.fadeIn = v), "fin")} format={(v) => v.toFixed(2)} onOver={() => useEditor.getState().toast("info", tr("inspector.fadeMax", { sec: clip.duration.toFixed(1) }))} />
+          <Slider label={tr("inspector.fadeOut")} value={clip.fadeOut} min={0} max={Math.max(0.05, clip.duration)} step={0.05} defaultValue={0} unit={sec} onChange={(v) => up((c) => void (c.fadeOut = v), "fout")} format={(v) => v.toFixed(2)} onOver={() => useEditor.getState().toast("info", tr("inspector.fadeMax", { sec: clip.duration.toFixed(1) }))} />
         </Section>
         )}
 
